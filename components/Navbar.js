@@ -9,6 +9,7 @@ import { useAuth } from "@/hooks/useAuth";
 export default function Navbar() {
   const [scrolled, setScrolled] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const { user, profile } = useAuth();
   const router = useRouter();
   const dropdownRef = useRef(null);
@@ -19,7 +20,7 @@ export default function Navbar() {
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
-  // Close dropdown when clicking outside
+  // Close dropdown on outside click
   useEffect(() => {
     const handleClickOutside = (event) => {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
@@ -33,6 +34,7 @@ export default function Navbar() {
   const handleLogout = async () => {
     await supabase.auth.signOut();
     setDropdownOpen(false);
+    setMobileMenuOpen(false);
     router.push("/");
   };
 
@@ -58,6 +60,8 @@ export default function Navbar() {
 
   const avatarUrl = profile?.avatar_url || user?.user_metadata?.avatar_url;
 
+  const closeMobile = () => setMobileMenuOpen(false);
+
   return (
     <nav
       className={`fixed top-0 left-0 w-full z-50 transition-all duration-500 ${
@@ -66,27 +70,27 @@ export default function Navbar() {
           : "bg-transparent"
       }`}
     >
-      <div className="max-w-7xl mx-auto px-6 flex items-center justify-between transition-all duration-500 py-3">
+      <div className="max-w-7xl mx-auto px-4 md:px-6 flex items-center justify-between transition-all duration-500 py-3">
         {/* Logo + Text */}
-        <Link href="/" className="flex items-center gap-3 shrink-0">
+        <Link href="/" className="flex items-center gap-2 md:gap-3 shrink-0">
           <img
             src="/logos/pearls.png"
             alt="Pearls Education City"
             className={`transition-all duration-500 object-contain ${
-              scrolled ? "h-8 max-w-[80px]" : "h-12 md:h-14 max-w-[80px]"
+              scrolled ? "h-7 md:h-8 max-w-[70px] md:max-w-[80px]" : "h-10 md:h-14 max-w-[80px] md:max-w-[80px]"
             }`}
           />
-          <div className="flex flex-col leading-tight">
+          <div className="flex flex-col leading-tight hidden sm:flex">
             <span
               className={`gold-text font-[family-name:var(--font-display)] font-semibold tracking-tight transition-all duration-500 ${
-                scrolled ? "text-base" : "text-lg md:text-xl"
+                scrolled ? "text-sm md:text-base" : "text-base md:text-xl"
               }`}
             >
               Pearls Education City
             </span>
             <span
               className={`text-gold-200/60 font-[family-name:var(--font-body)] tracking-widest uppercase transition-all duration-500 ${
-                scrolled ? "text-[10px]" : "text-xs"
+                scrolled ? "text-[8px] md:text-[10px]" : "text-[10px] md:text-xs"
               }`}
             >
               Bhowana
@@ -94,8 +98,8 @@ export default function Navbar() {
           </div>
         </Link>
 
-        {/* Right side */}
-        <div className="flex items-center gap-4 md:gap-6 text-sm font-medium">
+        {/* Desktop Navigation Links (hidden on mobile) */}
+        <div className="hidden md:flex items-center gap-4 md:gap-6 text-sm font-medium">
           <NavLink href="/">Home</NavLink>
           <NavLink href="/about">About</NavLink>
           <NavLink href="/admissions">Admissions</NavLink>
@@ -152,7 +156,66 @@ export default function Navbar() {
             </Link>
           )}
         </div>
+
+        {/* Mobile: Avatar (if logged in) + Hamburger Button */}
+        <div className="flex items-center gap-3 md:hidden">
+          {user && (
+            <Link href={getDashboardLink()} className="w-8 h-8 rounded-full overflow-hidden border-2 border-gold-500/50 hover:border-gold-400 transition flex items-center justify-center bg-royal-700">
+              {avatarUrl ? (
+                <img src={avatarUrl} alt="Profile" className="w-full h-full object-cover" />
+              ) : (
+                <span className="text-gold-400 font-bold text-xs">
+                  {(user.email?.charAt(0) || "U").toUpperCase()}
+                </span>
+              )}
+            </Link>
+          )}
+          <button
+            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+            className="text-gold-400 hover:text-gold-300 p-2"
+            aria-label="Toggle menu"
+          >
+            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              {mobileMenuOpen ? (
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+              ) : (
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+              )}
+            </svg>
+          </button>
+        </div>
       </div>
+
+      {/* Mobile Menu */}
+      {mobileMenuOpen && (
+        <div className="md:hidden bg-royal-950/95 backdrop-blur-xl border-t border-gold-500/20 px-4 py-4 space-y-3">
+          <MobileNavLink href="/" onClick={closeMobile}>Home</MobileNavLink>
+          <MobileNavLink href="/about" onClick={closeMobile}>About</MobileNavLink>
+          <MobileNavLink href="/admissions" onClick={closeMobile}>Admissions</MobileNavLink>
+          <MobileNavLink href="/gallery" onClick={closeMobile}>Gallery</MobileNavLink>
+          <MobileNavLink href="/contact" onClick={closeMobile}>Contact</MobileNavLink>
+          {user ? (
+            <>
+              <MobileNavLink href={getDashboardLink()} onClick={closeMobile}>Dashboard</MobileNavLink>
+              <MobileNavLink href={getSettingsLink()} onClick={closeMobile}>Settings</MobileNavLink>
+              <button
+                onClick={handleLogout}
+                className="block w-full text-left text-red-400 hover:text-red-300 transition text-sm font-medium py-2"
+              >
+                Logout
+              </button>
+            </>
+          ) : (
+            <Link
+              href="/login"
+              onClick={closeMobile}
+              className="block text-center bg-gold-500 text-royal-950 px-5 py-2 rounded-full font-semibold hover:bg-gold-400 transition"
+            >
+              Login
+            </Link>
+          )}
+        </div>
+      )}
     </nav>
   );
 }
@@ -165,6 +228,18 @@ function NavLink({ href, children }) {
     >
       {children}
       <span className="absolute bottom-0 left-1/2 -translate-x-1/2 w-0 h-0.5 bg-gold-500 group-hover:w-full transition-all duration-300" />
+    </Link>
+  );
+}
+
+function MobileNavLink({ href, onClick, children }) {
+  return (
+    <Link
+      href={href}
+      onClick={onClick}
+      className="block text-gold-200 hover:text-gold-400 transition text-sm font-medium py-2"
+    >
+      {children}
     </Link>
   );
 }

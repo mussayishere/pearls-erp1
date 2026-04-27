@@ -20,7 +20,6 @@ export default function Navbar() {
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
-  // Close dropdown on outside click
   useEffect(() => {
     const handleClickOutside = (event) => {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
@@ -80,7 +79,7 @@ export default function Navbar() {
               scrolled ? "h-7 md:h-8 max-w-[70px] md:max-w-[80px]" : "h-10 md:h-14 max-w-[80px] md:max-w-[80px]"
             }`}
           />
-          <div className="flex flex-col leading-tight hidden sm:flex">
+          <div className="flex-col leading-tight hidden sm:flex">
             <span
               className={`gold-text font-[family-name:var(--font-display)] font-semibold tracking-tight transition-all duration-500 ${
                 scrolled ? "text-sm md:text-base" : "text-base md:text-xl"
@@ -98,7 +97,7 @@ export default function Navbar() {
           </div>
         </Link>
 
-        {/* Desktop Navigation Links (hidden on mobile) */}
+        {/* Desktop Navigation Links */}
         <div className="hidden md:flex items-center gap-4 md:gap-6 text-sm font-medium">
           <NavLink href="/">Home</NavLink>
           <NavLink href="/about">About</NavLink>
@@ -157,7 +156,7 @@ export default function Navbar() {
           )}
         </div>
 
-        {/* Mobile: Avatar (if logged in) + Hamburger Button */}
+        {/* Mobile: Avatar + Hamburger */}
         <div className="flex items-center gap-3 md:hidden">
           {user && (
             <Link href={getDashboardLink()} className="w-8 h-8 rounded-full overflow-hidden border-2 border-gold-500/50 hover:border-gold-400 transition flex items-center justify-center bg-royal-700">

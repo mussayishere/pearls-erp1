@@ -1,13 +1,12 @@
-"use client";
-
-import { usePathname } from "next/navigation";
-import Navbar from "@/components/Navbar";
+import ClientLayout from "@/components/ClientLayout";
 import "./globals.css";
 
-export default function RootLayout({ children }) {
-  const pathname = usePathname();
-  const isDashboard = pathname.startsWith("/dashboard");
+export const metadata = {
+  title: "Pearls Education City",
+  description: "Where heritage meets the future of learning — four institutions, one vision.",
+};
 
+export default function RootLayout({ children }) {
   return (
     <html lang="en">
       <head>
@@ -19,8 +18,7 @@ export default function RootLayout({ children }) {
         />
       </head>
       <body className="min-h-screen antialiased">
-        {!isDashboard && <Navbar />}
-        {children}
+        <ClientLayout>{children}</ClientLayout>
       </body>
     </html>
   );

@@ -1,5 +1,6 @@
-export default function InstitutionGallery({ params }) {
-  const { slug } = params;
+export default async function InstitutionGallery({ params }) {
+  const { slug } = await params;
+
   // placeholder images – replace with real photos later
   const images = Array.from({ length: 8 }, (_, i) => ({
     id: i,

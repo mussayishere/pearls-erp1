@@ -30,7 +30,7 @@ export function useAuth() {
           .select("*")
           .eq("id", session.user.id)
           .single()
-          .then(({ data }) => setProfile(data));
+          .then(({ data }) => { if (data) setProfile(data); });
       } else {
         setProfile(null);
       }

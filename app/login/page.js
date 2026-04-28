@@ -414,7 +414,11 @@ if (loginError) {
           if (curEmailIndex > 0) {
             if (mouthStatus === "small") {
               mouthStatus = "medium";
-              gsap.to([mouthBG, mouthOutline, mouthMaskPath], { duration: 1, morphSVG: mouthMediumBG, shapeIndex: 8, ease: "expo.out" });
+              gsap.to([mouthBG, mouthOutline, mouthMaskPath], {
+              duration: 1,
+              morphSVG: { shape: mouthMediumBG, shapeIndex: 8 },
+              ease: "expo.out",
+              });
               gsap.to(tooth, { duration: 1, x: 0, y: 0, ease: "expo.out" });
               gsap.to(tongue, { duration: 1, x: 0, y: 1, ease: "expo.out" });
               gsap.to([eyeL, eyeR], { duration: 1, scaleX: 0.85, scaleY: 0.85, ease: "expo.out" });
@@ -437,7 +441,11 @@ if (loginError) {
             }
           } else {
             mouthStatus = "small";
-            gsap.to([mouthBG, mouthOutline, mouthMaskPath], { duration: 1, morphSVG: mouthSmallBG, shapeIndex: 9, ease: "expo.out" });
+            gsap.to([mouthBG, mouthOutline, mouthMaskPath], {
+            duration: 1,
+            morphSVG: { shape: mouthSmallBG, shapeIndex: 9 },
+            ease: "expo.out",
+            });
             gsap.to(tooth, { duration: 1, x: 0, y: 0, ease: "expo.out" });
             gsap.to(tongue, { duration: 1, y: 0, ease: "expo.out" });
             gsap.to([eyeL, eyeR], { duration: 1, scaleX: 1, scaleY: 1, ease: "expo.out" });

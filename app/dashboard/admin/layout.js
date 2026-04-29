@@ -55,6 +55,7 @@ export default function AdminLayout({ children }) {
 
   return (
     <div className="min-h-screen flex bg-royal-950">
+      {/* Mobile overlay */}
       {!isDesktop && sidebarOpen && (
         <div
           className="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm"
@@ -62,6 +63,7 @@ export default function AdminLayout({ children }) {
         />
       )}
 
+      {/* Sidebar */}
       <aside
         className={`fixed md:static inset-y-0 left-0 z-50 bg-royal-900/95 backdrop-blur-xl border-r border-gold-500/20 flex flex-col transition-transform duration-300 ${
           sidebarOpen ? "translate-x-0 w-64" : "-translate-x-full md:translate-x-0 md:w-16"
@@ -90,8 +92,10 @@ export default function AdminLayout({ children }) {
 
         <nav className="flex-1 p-4 space-y-2">
           <NavItem href="/dashboard/admin" icon="📊" label="Overview" open={sidebarOpen} onClick={closeSidebar} />
+          <NavItem href="/dashboard/admin/classes" icon="🏫" label="Classes" open={sidebarOpen} onClick={closeSidebar} />
           <NavItem href="/dashboard/admin/students" icon="🎓" label="Students" open={sidebarOpen} onClick={closeSidebar} />
           <NavItem href="/dashboard/admin/teachers" icon="👩‍🏫" label="Teachers" open={sidebarOpen} onClick={closeSidebar} />
+          <NavItem href="/dashboard/admin/attendance" icon="📅" label="Attendance" open={sidebarOpen} onClick={closeSidebar} />
           <NavItem href="/dashboard/admin/fees" icon="💰" label="Fees" open={sidebarOpen} onClick={closeSidebar} />
           <NavItem href="/dashboard/admin/finance" icon="📈" label="Finance" open={sidebarOpen} onClick={closeSidebar} />
           <NavItem href="/dashboard/admin/admissions" icon="📝" label="Admissions" open={sidebarOpen} onClick={closeSidebar} />
@@ -105,8 +109,10 @@ export default function AdminLayout({ children }) {
         </div>
       </aside>
 
-      <div className="flex-1 flex flex-col">
-        <header className="h-16 bg-royal-950/60 backdrop-blur-md border-b border-white/5 flex items-center justify-between px-4 md:px-6 pr-12 md:pr-16">
+      {/* Main content */}
+      <div className="flex-1 flex flex-col md:ml-0">
+        {/* Topbar – cross, hamburger, email & avatar all in one line */}
+        <header className="h-16 bg-royal-950/60 backdrop-blur-md border-b border-white/5 flex items-center justify-between px-4 md:px-6">
           <div className="flex items-center gap-3">
             {!isDesktop && (
               <button
@@ -120,6 +126,7 @@ export default function AdminLayout({ children }) {
             )}
             <h2 className="text-white text-lg font-semibold">Admin Portal</h2>
           </div>
+
           <div className="flex items-center gap-3">
             <span className="text-gold-200/60 text-sm hidden sm:block">{user?.email}</span>
             <div className="w-8 h-8 rounded-full overflow-hidden border border-gold-500/30 flex items-center justify-center bg-royal-700">
@@ -131,19 +138,22 @@ export default function AdminLayout({ children }) {
                 </span>
               )}
             </div>
+
+            {/* ✕ integrated (not fixed) */}
+            <Link
+              href="/"
+              className="text-gold-400 hover:text-gold-300 transition p-1 rounded-full hover:bg-white/5"
+              aria-label="Go to homepage"
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </Link>
           </div>
         </header>
+
         <main className="flex-1 p-4 md:p-6 overflow-auto">{children}</main>
       </div>
-
-      <Link
-        href="/"
-        className="fixed top-4 right-4 z-50 text-gold-400 hover:text-gold-300 transition p-2 rounded-full hover:bg-white/5"
-      >
-        <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-        </svg>
-      </Link>
     </div>
   );
 }

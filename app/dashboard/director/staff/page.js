@@ -95,56 +95,61 @@ export default function Staff() {
   }
 
   async function handleAddStaff(e) {
-    e.preventDefault();
-    setError("");
-    setSuccessMsg("");
+  e.preventDefault();
+  setError("");
+  setSuccessMsg("");
 
-    if (formRole !== "admin" && formData.institution_ids.length === 0) {
-      setError("Please select at least one institution.");
-      return;
-    }
+  if (formRole !== "admin" && formData.institution_ids.length === 0) {
+    setError("Please select at least one institution.");
+    return;
+  }
 
-    // 1. Create auth user
-    const { data: authData, error: authError } = await supabase.auth.signUp({
+  // Get the director's current session token
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) {
+    setError("You are not logged in.");
+    return;
+  }
+
+  // Use the safe API route (no session switch)
+  const primaryInst = formRole !== "admin" ? formData.institution_ids[0] : null;
+
+  const res = await fetch("/api/admin/create-user", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
       email: formData.email,
       password: formData.password,
-      options: {
-        data: { full_name: formData.full_name, role: formRole },
-      },
-    });
+      full_name: formData.full_name,
+      role: formRole,
+      institution_id: primaryInst,
+      adminToken: session.access_token,
+    }),
+  });
 
-    if (authError) {
-      setError(authError.message);
-      return;
-    }
+  const result = await res.json();
 
-    const userId = authData.user?.id;
-    if (!userId) {
-      setError("Failed to create user.");
-      return;
-    }
-
-    // 2. Update profile
-    const updates = { role: formRole, full_name: formData.full_name };
-    if (formRole !== "admin" && formData.institution_ids.length === 1) {
-      updates.primary_institution = formData.institution_ids[0];
-    }
-    await supabase.from("profiles").update(updates).eq("id", userId);
-
-    // 3. Insert into user_institutions (if multiple selected)
-    if (formRole !== "admin" && formData.institution_ids.length > 0) {
-      const rows = formData.institution_ids.map((instId) => ({
-        user_id: userId,
-        institution_id: instId,
-      }));
-      await supabase.from("user_institutions").insert(rows);
-    }
-
-    setShowForm(false);
-    setFormData({ full_name: "", email: "", password: "", institution_ids: [] });
-    setSuccessMsg("Staff added successfully!");
-    fetchStaff();
+  if (!res.ok) {
+    setError(result.error || "Failed to create staff.");
+    return;
   }
+
+  // If multiple institutions were selected (for teacher / principal),
+  // insert the extra links into user_institutions
+  if (formRole !== "admin" && formData.institution_ids.length > 1) {
+    const userId = result.userId;
+    const rows = formData.institution_ids.map((instId) => ({
+      user_id: userId,
+      institution_id: instId,
+    }));
+    await supabase.from("user_institutions").insert(rows);
+  }
+
+  setShowForm(false);
+  setFormData({ full_name: "", email: "", password: "", institution_ids: [] });
+  setSuccessMsg("Staff added successfully!");
+  fetchStaff();
+}
 
   const toggleInstitution = (instId) => {
     setFormData((prev) => {

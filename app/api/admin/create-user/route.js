@@ -52,7 +52,8 @@ export async function POST(request) {
         id: userId,
         full_name,
         role,
-        primary_institution: institution_id || null,
+        primary_institution: institution_id || null, 
+        email,
       });
 
     if (upsertError) {

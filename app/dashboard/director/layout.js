@@ -9,8 +9,16 @@ import { useAuth } from "@/hooks/useAuth";
 export default function DirectorLayout({ children }) {
   const router = useRouter();
   const { user, profile } = useAuth();
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [authorized, setAuthorized] = useState(false);
+  const [isDesktop, setIsDesktop] = useState(false);
+
+  useEffect(() => {
+    const checkSize = () => setIsDesktop(window.innerWidth >= 768);
+    checkSize();
+    window.addEventListener("resize", checkSize);
+    return () => window.removeEventListener("resize", checkSize);
+  }, []);
 
   useEffect(() => {
     if (user === null) return;
@@ -18,12 +26,11 @@ export default function DirectorLayout({ children }) {
       router.push("/login");
       return;
     }
-    if (!profile) return;
-
-    if (profile.role !== "director") {
+    if (profile && profile.role !== "director") {
       router.push("/dashboard");
-    } else {
+    } else if (profile) {
       setAuthorized(true);
+      setSidebarOpen(window.innerWidth >= 768);
     }
   }, [user, profile, router]);
 
@@ -42,18 +49,35 @@ export default function DirectorLayout({ children }) {
 
   const avatarUrl = profile?.avatar_url || user?.user_metadata?.avatar_url;
 
+  const closeSidebar = () => {
+    if (!isDesktop) setSidebarOpen(false);
+  };
+
   return (
     <div className="min-h-screen flex bg-royal-950">
-      {/* Sidebar (same director sidebar you had before) */}
-      <aside className={`${sidebarOpen ? "w-64" : "w-16"} bg-royal-900/40 backdrop-blur-xl border-r border-gold-500/20 transition-all duration-300 flex flex-col`}>
+      {!isDesktop && sidebarOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
+
+      <aside
+        className={`fixed md:static inset-y-0 left-0 z-50 bg-royal-900/95 backdrop-blur-xl border-r border-gold-500/20 flex flex-col transition-transform duration-300 ${
+          sidebarOpen ? "translate-x-0 w-64" : "-translate-x-full md:translate-x-0 md:w-16"
+        }`}
+      >
         <div className="h-16 flex items-center justify-between px-4 border-b border-white/5">
-          {sidebarOpen && (
+          {(sidebarOpen || !isDesktop) && (
             <Link href="/" className="flex items-center gap-2">
               <img src="/logos/pearls.png" alt="Logo" className="h-8" />
-              <span className="gold-text text-sm font-bold">Director</span>
+              {sidebarOpen && <span className="gold-text text-sm font-bold">Director</span>}
             </Link>
           )}
-          <button onClick={() => setSidebarOpen(!sidebarOpen)} className="text-gold-400 hover:text-gold-300">
+          <button
+            onClick={() => setSidebarOpen(!sidebarOpen)}
+            className="text-gold-400 hover:text-gold-300 ml-auto"
+          >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               {sidebarOpen ? (
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 19l-7-7 7-7m8 14l-7-7 7-7" />
@@ -65,14 +89,14 @@ export default function DirectorLayout({ children }) {
         </div>
 
         <nav className="flex-1 p-4 space-y-2">
-          <NavItem href="/dashboard/director" icon="📊" label="Overview" open={sidebarOpen} />
-          <NavItem href="/dashboard/director/analytics" icon="📈" label="Analytics" open={sidebarOpen} />
-          <NavItem href="/dashboard/director/staff" icon="👥" label="Staff" open={sidebarOpen} />
-          <NavItem href="/dashboard/director/finance" icon="💰" label="Finance" open={sidebarOpen} />
-          <NavItem href="/dashboard/director/admissions" icon="📝" label="Admissions" open={sidebarOpen} />
-          <NavItem href="/dashboard/director/audit-log" icon="📋" label="Audit Log" open={sidebarOpen} />
-          <NavItem href="/dashboard/director/assign-classes" icon="📌" label="Assign Classes" open={sidebarOpen} />
-          <NavItem href="/dashboard/director/settings" icon="⚙️" label="Settings" open={sidebarOpen} />
+          <NavItem href="/dashboard/director" icon="📊" label="Overview" open={sidebarOpen} onClick={closeSidebar} />
+          <NavItem href="/dashboard/director/analytics" icon="📈" label="Analytics" open={sidebarOpen} onClick={closeSidebar} />
+          <NavItem href="/dashboard/director/staff" icon="👥" label="Staff" open={sidebarOpen} onClick={closeSidebar} />
+          <NavItem href="/dashboard/director/finance" icon="💰" label="Finance" open={sidebarOpen} onClick={closeSidebar} />
+          <NavItem href="/dashboard/director/admissions" icon="📝" label="Admissions" open={sidebarOpen} onClick={closeSidebar} />
+          <NavItem href="/dashboard/director/audit-log" icon="📋" label="Audit Log" open={sidebarOpen} onClick={closeSidebar} />
+          <NavItem href="/dashboard/director/assign-classes" icon="📌" label="Assign Classes" open={sidebarOpen} onClick={closeSidebar} />
+          <NavItem href="/dashboard/director/settings" icon="⚙️" label="Settings" open={sidebarOpen} onClick={closeSidebar} />
         </nav>
 
         <div className="p-4 border-t border-white/5">
@@ -82,13 +106,21 @@ export default function DirectorLayout({ children }) {
         </div>
       </aside>
 
-      {/* Main Content */}
-      <div className="flex-1 flex flex-col">
-        <header className="h-16 bg-royal-950/60 backdrop-blur-md border-b border-white/5 flex items-center justify-between px-6 pr-15">
-          <div>
+      <div className="flex-1 flex flex-col md:ml-0">
+        <header className="h-16 bg-royal-950/60 backdrop-blur-md border-b border-white/5 flex items-center justify-between px-4 md:px-6">
+          <div className="flex items-center gap-3">
+            {!isDesktop && (
+              <button onClick={() => setSidebarOpen(true)} className="text-gold-400 hover:text-gold-300">
+                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+                </svg>
+              </button>
+            )}
             <h2 className="text-white text-lg font-semibold">Director Portal</h2>
           </div>
+
           <div className="flex items-center gap-3">
+            <span className="text-gold-200/60 text-sm hidden sm:block">{user?.email}</span>
             <div className="w-8 h-8 rounded-full overflow-hidden border border-gold-500/30 flex items-center justify-center bg-royal-700">
               {avatarUrl ? (
                 <img src={avatarUrl} alt="Avatar" className="w-full h-full object-cover" />
@@ -98,20 +130,33 @@ export default function DirectorLayout({ children }) {
                 </span>
               )}
             </div>
+
+            <Link
+              href="/"
+              className="text-gold-400 hover:text-gold-300 transition p-1 rounded-full hover:bg-white/5"
+              aria-label="Go to homepage"
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </Link>
           </div>
         </header>
 
-        <main className="flex-1 p-6 overflow-auto">{children}</main>
+        <main className="flex-1 p-4 md:p-6 overflow-auto">{children}</main>
       </div>
     </div>
   );
 }
 
-function NavItem({ href, icon, label, open }) {
+function NavItem({ href, icon, label, open, onClick }) {
   return (
     <Link
       href={href}
-      className={`flex items-center gap-3 px-3 py-2 rounded-lg text-gold-200/70 hover:bg-white/5 hover:text-gold-300 transition ${open ? "justify-start" : "justify-center"}`}
+      onClick={onClick}
+      className={`flex items-center gap-3 px-3 py-2 rounded-lg text-gold-200/70 hover:bg-white/5 hover:text-gold-300 transition ${
+        open ? "justify-start" : "justify-center"
+      }`}
     >
       <span className="text-lg">{icon}</span>
       {open && <span className="text-sm">{label}</span>}

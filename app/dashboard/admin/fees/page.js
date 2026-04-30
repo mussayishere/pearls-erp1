@@ -2,174 +2,291 @@
 
 import { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabase";
-import { useAuth } from "@/hooks/useAuth";
+import Modal from "@/components/Modal";
 
-export default function AdminFees() {
-  const { user } = useAuth();
-  const [fees, setFees] = useState([]);
-  const [students, setStudents] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [showAdd, setShowAdd] = useState(false);
-  const [formData, setFormData] = useState({
-    student_id: "",
-    month: new Date().toISOString().slice(0,7),
-    amount_due: "",
-    due_date: new Date().toISOString().slice(0,10),
+export default function PaymentHistory() {
+  const [payments, setPayments] = useState([]);
+  const [unpaidFees, setUnpaidFees] = useState([]);
+  const [showRecord, setShowRecord] = useState(false);
+  const [recordForm, setRecordForm] = useState({
+    fee_id: "",
+    amount: "",
+    method: "cash",
+    reference: "",
   });
-  const [addError, setAddError] = useState("");
-  const [successMsg, setSuccessMsg] = useState("");
+  const [message, setMessage] = useState({ text: "", type: "" });
+  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    if (!user) return;
-    fetchData();
-  }, [user]);
+    fetchPayments();
+    fetchUnpaidFees();
+  }, []);
 
-  async function fetchData() {
-    // Get admin's primary institution
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("primary_institution")
-      .eq("id", user.id)
-      .single();
-    const instId = profile?.primary_institution;
+  async function fetchPayments() {
+    setLoading(true);
+    const { data, error } = await supabase
+      .from("fee_payments")
+      .select("*, student:profiles(full_name), fee:fees(month)")
+      .order("receipt_date", { ascending: false })
+      .limit(100);
 
-    // Fetch fees
-    let feeQuery = supabase
-      .from("fees")
-      .select("*, student:profiles(full_name)");
-    if (instId) feeQuery = feeQuery.eq("institution_id", instId);
-    const { data: feeData } = await feeQuery.order("month", { ascending: false });
-    setFees(feeData || []);
-
-    // Fetch students list for the dropdown
-    let studentQuery = supabase
-      .from("profiles")
-      .select("id, full_name")
-      .eq("role", "student");
-    if (instId) studentQuery = studentQuery.eq("primary_institution", instId);
-    const { data: studentData } = await studentQuery.order("full_name");
-    setStudents(studentData || []);
-
+    if (error) {
+      setMessage({ text: "Could not load payments: " + error.message, type: "error" });
+    } else {
+      setPayments(data || []);
+    }
     setLoading(false);
   }
 
-  async function handleAddFee(e) {
-    e.preventDefault();
-    setAddError("");
-    if (!formData.student_id || !formData.amount_due) {
-      setAddError("Select a student and enter an amount.");
-      return;
-    }
-    // Determine institution_id from admin's profile
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("primary_institution")
-      .eq("id", user.id)
-      .single();
-
-    const { error } = await supabase.from("fees").insert({
-      student_id: formData.student_id,
-      month: formData.month,
-      amount_due: parseFloat(formData.amount_due),
-      due_date: formData.due_date,
-      institution_id: profile?.primary_institution || null,
-    });
+  async function fetchUnpaidFees() {
+    const { data, error } = await supabase
+      .from("fees")
+      .select("*, student:profiles(full_name)")
+      .or("status.eq.unpaid,status.eq.partial,status.eq.overdue")
+      .order("month");
 
     if (error) {
-      setAddError(error.message);
+      console.error("Failed to fetch fees:", error);
     } else {
-      setShowAdd(false);
-      setFormData({ student_id: "", month: new Date().toISOString().slice(0,7), amount_due: "", due_date: new Date().toISOString().slice(0,10) });
-      setSuccessMsg("Fee record added.");
-      fetchData();
+      setUnpaidFees(data || []);
     }
   }
 
-  if (loading) return <div className="text-gold-200/60 p-6">Loading fees…</div>;
+  async function handleRecordPayment() {
+    setMessage({ text: "", type: "" });
+
+    if (!recordForm.fee_id || !recordForm.amount) {
+      setMessage({ text: "Select a fee and enter an amount.", type: "error" });
+      return;
+    }
+
+    const amountPaid = parseFloat(recordForm.amount);
+    if (isNaN(amountPaid) || amountPaid <= 0) {
+      setMessage({ text: "Enter a valid amount.", type: "error" });
+      return;
+    }
+
+    // Get the fee row to compute new status
+    const { data: fee, error: feeErr } = await supabase
+      .from("fees")
+      .select("*")
+      .eq("id", recordForm.fee_id)
+      .single();
+
+    if (feeErr || !fee) {
+      setMessage({ text: "Fee record not found.", type: "error" });
+      return;
+    }
+
+    const newPaid = (fee.amount_paid || 0) + amountPaid;
+    const newStatus = newPaid >= fee.amount_due ? "paid" : "partial";
+
+    // Get current user info for the receiver
+    const { data: { user } } = await supabase.auth.getUser();
+
+    // Generate unique receipt number
+    const receiptNumber = `REC-${Date.now()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
+
+    // Insert payment record (includes email to avoid join issues)
+    const { error: payErr } = await supabase.from("fee_payments").insert({
+      fee_id: recordForm.fee_id,
+      student_id: fee.student_id,
+      amount: amountPaid,
+      method: recordForm.method,
+      reference_number: recordForm.reference || null,
+      receipt_number: receiptNumber,
+      received_by: user?.id,
+      received_by_email: user?.email,   // store email directly
+    });
+
+    if (payErr) {
+      setMessage({ text: "Error recording payment: " + payErr.message, type: "error" });
+      return;
+    }
+
+    // Update the fee record
+    const { error: updateErr } = await supabase
+      .from("fees")
+      .update({
+        amount_paid: newPaid,
+        status: newStatus,
+        paid_at: new Date().toISOString(),
+      })
+      .eq("id", recordForm.fee_id);
+
+    if (updateErr) {
+      setMessage({ text: "Payment saved, but fee update failed: " + updateErr.message, type: "error" });
+    } else {
+      setMessage({ text: "Payment recorded successfully!", type: "success" });
+    }
+
+    setShowRecord(false);
+    setRecordForm({ fee_id: "", amount: "", method: "cash", reference: "" });
+    fetchPayments();
+    fetchUnpaidFees();
+  }
+
+  function downloadReceipt(payment) {
+    const lines = [
+      `Receipt No: ${payment.receipt_number}`,
+      `Student: ${payment.student?.full_name || ""}`,
+      `Month: ${payment.fee?.month || ""}`,
+      `Amount: PKR ${payment.amount?.toLocaleString()}`,
+      `Method: ${payment.method}`,
+      `Date: ${new Date(payment.receipt_date).toLocaleString()}`,
+      `Received by: ${payment.received_by_email || ""}`,
+    ];
+    const csv = lines.join("\n");
+    const blob = new Blob([csv], { type: "text/csv" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `receipt-${payment.receipt_number}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
 
   return (
     <div>
       <div className="flex justify-between items-center mb-6">
-        <h1 className="text-2xl font-bold text-white font-[family-name:var(--font-display)]">Fees</h1>
-        <button onClick={() => setShowAdd(true)} className="bg-gold-500 text-royal-950 px-4 py-2 rounded-full text-sm font-semibold hover:bg-gold-400 transition">
-          Add Fee
+        <h1 className="text-2xl font-bold text-white">Payment History</h1>
+        <button
+          onClick={() => setShowRecord(true)}
+          className="bg-gold-500 text-royal-950 px-4 py-2 rounded-full text-sm font-semibold hover:bg-gold-400"
+        >
+          Record Payment
         </button>
       </div>
-      {successMsg && <div className="mb-4 bg-green-900/20 border border-green-500/50 rounded-xl p-3 text-green-300 text-sm">{successMsg}</div>}
-      <div className="overflow-x-auto">
-        <table className="w-full text-left text-sm">
-          <thead>
-            <tr className="border-b border-white/10 text-gold-400 text-xs uppercase">
-              <th className="py-3 px-4">Student</th>
-              <th className="py-3 px-4">Month</th>
-              <th className="py-3 px-4">Due</th>
-              <th className="py-3 px-4">Paid</th>
-              <th className="py-3 px-4">Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {fees.map((f) => (
-              <tr key={f.id} className="border-b border-white/5 hover:bg-white/5">
-                <td className="py-3 px-4 text-white">{f.student?.full_name || "—"}</td>
-                <td className="py-3 px-4 text-gold-200/80">{f.month}</td>
-                <td className="py-3 px-4 text-gold-200/80">{f.amount_due}</td>
-                <td className="py-3 px-4 text-gold-200/80">{f.amount_paid || 0}</td>
-                <td className="py-3 px-4">
-                  <span className={`px-2 py-1 rounded-full text-xs ${
-                    f.status === 'paid' ? 'bg-green-900/30 text-green-400' :
-                    f.status === 'overdue' ? 'bg-red-900/30 text-red-400' :
-                    'bg-gold-500/20 text-gold-400'
-                  }`}>{f.status}</span>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
 
-      {showAdd && (
-        <Modal onClose={() => setShowAdd(false)}>
-          <form onSubmit={handleAddFee} className="space-y-4">
-            <h2 className="text-xl font-bold text-gold-400 mb-4">Add Fee</h2>
-            {addError && <div className="bg-red-900/20 border border-red-500/50 rounded-xl p-3 text-red-300 text-sm">{addError}</div>}
+      {message.text && (
+        <div
+          className={`mb-4 p-3 rounded-xl text-sm ${
+            message.type === "error"
+              ? "bg-red-900/20 border border-red-500/50 text-red-400"
+              : "bg-green-900/20 border border-green-500/50 text-green-400"
+          }`}
+        >
+          {message.text}
+        </div>
+      )}
+
+      {loading ? (
+        <p className="text-gold-200/60">Loading payments…</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-white/10 text-gold-400 text-xs uppercase">
+                <th className="py-3 px-2">Receipt #</th>
+                <th className="py-3 px-2">Student</th>
+                <th className="py-3 px-2">Month</th>
+                <th className="py-3 px-2">Amount</th>
+                <th className="py-3 px-2">Method</th>
+                <th className="py-3 px-2">Date</th>
+                <th className="py-3 px-2">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {payments.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="py-10 text-center text-gold-200/40">
+                    No payments recorded yet.
+                  </td>
+                </tr>
+              )}
+              {payments.map((p) => (
+                <tr key={p.id} className="border-b border-white/5 hover:bg-white/5">
+                  <td className="py-2 px-2 text-white font-mono text-xs">{p.receipt_number}</td>
+                  <td className="py-2 px-2 text-white">{p.student?.full_name}</td>
+                  <td className="py-2 px-2 text-gold-200/80">{p.fee?.month}</td>
+                  <td className="py-2 px-2 text-gold-200/80">PKR {p.amount?.toLocaleString()}</td>
+                  <td className="py-2 px-2 text-gold-200/80">{p.method}</td>
+                  <td className="py-2 px-2 text-gold-200/80 text-xs">
+                    {new Date(p.receipt_date).toLocaleDateString()}
+                  </td>
+                  <td className="py-2 px-2">
+                    <button
+                      onClick={() => downloadReceipt(p)}
+                      className="text-blue-400 hover:text-blue-300 text-xs"
+                    >
+                      Receipt
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* Record Payment Modal */}
+      {showRecord && (
+        <Modal onClose={() => setShowRecord(false)}>
+          <div className="space-y-4">
+            <h2 className="text-xl font-bold text-gold-400">Record Payment</h2>
+
             <div>
-              <label className="text-gold-200 text-sm">Student</label>
-              <select value={formData.student_id} onChange={(e) => setFormData({...formData, student_id: e.target.value})} className="w-full bg-royal-900/50 border border-white/10 rounded-xl px-4 py-3 text-gold-200 mt-1" required>
-                <option value="">Select student…</option>
-                {students.map(s => <option key={s.id} value={s.id}>{s.full_name}</option>)}
+              <label className="text-gold-200 text-sm">Fee / Challan</label>
+              <select
+                value={recordForm.fee_id}
+                onChange={(e) => setRecordForm({ ...recordForm, fee_id: e.target.value })}
+                className="w-full bg-royal-900/50 border border-white/10 rounded-xl px-4 py-3 text-gold-200 mt-1"
+              >
+                <option value="">Select fee</option>
+                {unpaidFees.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.student?.full_name} — {f.month} (Due: {f.amount_due?.toLocaleString()}, Paid:{" "}
+                    {f.amount_paid?.toLocaleString() || 0})
+                  </option>
+                ))}
               </select>
             </div>
+
             <div>
-              <label className="text-gold-200 text-sm">Month</label>
-              <input type="month" value={formData.month} onChange={(e) => setFormData({...formData, month: e.target.value})} className="w-full bg-royal-900/50 border border-white/10 rounded-xl px-4 py-3 text-gold-200 mt-1" required />
+              <label className="text-gold-200 text-sm">Amount (PKR)</label>
+              <input
+                type="number"
+                value={recordForm.amount}
+                onChange={(e) => setRecordForm({ ...recordForm, amount: e.target.value })}
+                className="w-full bg-royal-900/50 border border-white/10 rounded-xl px-4 py-3 text-gold-200 mt-1"
+              />
             </div>
+
             <div>
-              <label className="text-gold-200 text-sm">Amount Due</label>
-              <input type="number" value={formData.amount_due} onChange={(e) => setFormData({...formData, amount_due: e.target.value})} className="w-full bg-royal-900/50 border border-white/10 rounded-xl px-4 py-3 text-gold-200 mt-1" required />
+              <label className="text-gold-200 text-sm">Method</label>
+              <select
+                value={recordForm.method}
+                onChange={(e) => setRecordForm({ ...recordForm, method: e.target.value })}
+                className="w-full bg-royal-900/50 border border-white/10 rounded-xl px-4 py-3 text-gold-200 mt-1"
+              >
+                <option value="cash">Cash</option>
+                <option value="bank">Bank</option>
+                <option value="easypaisa">Easypaisa</option>
+                <option value="jazzcash">JazzCash</option>
+                <option value="online">Online</option>
+                <option value="cheque">Cheque</option>
+              </select>
             </div>
+
             <div>
-              <label className="text-gold-200 text-sm">Due Date</label>
-              <input type="date" value={formData.due_date} onChange={(e) => setFormData({...formData, due_date: e.target.value})} className="w-full bg-royal-900/50 border border-white/10 rounded-xl px-4 py-3 text-gold-200 mt-1" required />
+              <label className="text-gold-200 text-sm">Reference # (optional)</label>
+              <input
+                type="text"
+                value={recordForm.reference}
+                onChange={(e) => setRecordForm({ ...recordForm, reference: e.target.value })}
+                className="w-full bg-royal-900/50 border border-white/10 rounded-xl px-4 py-3 text-gold-200 mt-1"
+              />
             </div>
-            <button type="submit" className="w-full bg-gold-500 text-royal-950 py-3 rounded-full font-semibold hover:bg-gold-400">Save</button>
-          </form>
+
+            <button
+              onClick={handleRecordPayment}
+              className="w-full bg-gold-500 text-royal-950 py-2 rounded-full font-semibold"
+            >
+              Submit Payment
+            </button>
+          </div>
         </Modal>
       )}
-    </div>
-  );
-}
-
-function Modal({ onClose, children }) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="bg-royal-800 border border-gold-500/20 rounded-3xl p-8 max-w-md w-full mx-4" onMouseDown={(e) => e.stopPropagation()}>
-        <div className="flex justify-end">
-          <button onClick={onClose} className="text-gold-400 hover:text-gold-300">
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
-          </button>
-        </div>
-        {children}
-      </div>
     </div>
   );
 }

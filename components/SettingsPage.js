@@ -5,8 +5,11 @@ import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/hooks/useAuth";
 
 const avatarOptions = [
-  "/avatars/Book_1.png",
-  "/avatars/Flowers_blue.png",
+  "/avatars/allied.png",
+  "/avatars/montessori.png",
+  "/avatars/pearls.png",
+  "/avatars/college.png",
+  "/avatars/uniglobal.png",
 ];
 
 export default function SettingsPage() {

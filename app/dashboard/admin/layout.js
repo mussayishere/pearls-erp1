@@ -97,6 +97,9 @@ export default function AdminLayout({ children }) {
           <NavItem href="/dashboard/admin/teachers" icon="👩‍🏫" label="Teachers" open={sidebarOpen} onClick={closeSidebar} />
           <NavItem href="/dashboard/admin/attendance" icon="📅" label="Attendance" open={sidebarOpen} onClick={closeSidebar} />
           <NavItem href="/dashboard/admin/fees" icon="💰" label="Fees" open={sidebarOpen} onClick={closeSidebar} />
+          <NavItem href="/dashboard/admin/fees/challans" icon="📄" label="Generate Challans" open={sidebarOpen} onClick={closeSidebar} />
+          <NavItem href="/dashboard/admin/fees/payments" icon="💳" label="Payment History" open={sidebarOpen} onClick={closeSidebar} />
+          <NavItem href="/dashboard/admin/fees/dues" icon="⚠️" label="Outstanding Dues" open={sidebarOpen} onClick={closeSidebar} />
           <NavItem href="/dashboard/admin/finance" icon="📈" label="Finance" open={sidebarOpen} onClick={closeSidebar} />
           <NavItem href="/dashboard/admin/admissions" icon="📝" label="Admissions" open={sidebarOpen} onClick={closeSidebar} />
           <NavItem href="/dashboard/admin/settings" icon="⚙️" label="Settings" open={sidebarOpen} onClick={closeSidebar} />

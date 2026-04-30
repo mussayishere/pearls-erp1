@@ -69,13 +69,20 @@ export default function Navbar() {
           : "bg-transparent"
       }`}
     >
+      {/* Subtle animated gradient line at bottom when scrolled */}
+      <div
+        className={`absolute bottom-0 left-0 w-full h-[1px] bg-gradient-to-r from-transparent via-gold-500/50 to-transparent opacity-0 transition-opacity duration-500 ${
+          scrolled ? "opacity-100" : ""
+        }`}
+      />
+
       <div className="max-w-7xl mx-auto px-4 md:px-6 flex items-center justify-between transition-all duration-500 py-3">
         {/* Logo + Text */}
         <Link href="/" className="flex items-center gap-2 md:gap-3 shrink-0">
           <img
             src="/logos/pearls.png"
             alt="Pearls Education City"
-            className={`transition-all duration-500 object-contain ${
+            className={`transition-all duration-500 object-contain drop-shadow-[0_0_10px_rgba(212,175,55,0.3)] ${
               scrolled ? "h-7 md:h-8 max-w-[70px] md:max-w-[80px]" : "h-10 md:h-14 max-w-[80px] md:max-w-[80px]"
             }`}
           />
@@ -101,15 +108,18 @@ export default function Navbar() {
         <div className="hidden md:flex items-center gap-4 md:gap-6 text-sm font-medium">
           <NavLink href="/">Home</NavLink>
           <NavLink href="/about">About</NavLink>
-          <NavLink href="/admissions">Admissions</NavLink>
+          <NavLink href="/news">News</NavLink>
+          {/* Admissions hidden when logged in */}
+          {!user && <NavLink href="/admissions">Admissions</NavLink>}
           <NavLink href="/gallery">Gallery</NavLink>
           <NavLink href="/contact">Contact</NavLink>
+          <NavLink href="/faq">FAQ</NavLink>
 
           {user ? (
             <div className="relative" ref={dropdownRef}>
               <button
                 onClick={() => setDropdownOpen(!dropdownOpen)}
-                className="w-9 h-9 rounded-full overflow-hidden border-2 border-gold-500/50 hover:border-gold-400 transition flex items-center justify-center bg-royal-700"
+                className="w-9 h-9 rounded-full overflow-hidden border-2 border-gold-500/50 hover:border-gold-400 transition-all duration-300 flex items-center justify-center bg-royal-700 hover:shadow-[0_0_15px_rgba(212,175,55,0.4)]"
               >
                 {avatarUrl ? (
                   <img src={avatarUrl} alt="Profile" className="w-full h-full object-cover" />
@@ -121,7 +131,7 @@ export default function Navbar() {
               </button>
 
               {dropdownOpen && (
-                <div className="absolute right-0 mt-2 w-48 bg-royal-800/95 backdrop-blur-xl border border-gold-500/20 rounded-xl shadow-2xl py-2 z-50">
+                <div className="absolute right-0 mt-2 w-48 bg-royal-800/95 backdrop-blur-xl border border-gold-500/20 rounded-xl shadow-2xl py-2 z-50 animate-fade-in">
                   <Link
                     href={getDashboardLink()}
                     className="block px-4 py-2 text-gold-200 hover:bg-white/5 hover:text-gold-400 transition text-sm"
@@ -149,7 +159,7 @@ export default function Navbar() {
           ) : (
             <Link
               href="/login"
-              className="bg-gold-500 text-royal-950 px-5 py-2 rounded-full font-semibold hover:bg-gold-400 transition"
+              className="bg-gold-500 text-royal-950 px-5 py-2 rounded-full font-semibold hover:bg-gold-400 transition-all duration-300 hover:shadow-[0_0_15px_rgba(212,175,55,0.5)]"
             >
               Login
             </Link>
@@ -187,10 +197,11 @@ export default function Navbar() {
 
       {/* Mobile Menu */}
       {mobileMenuOpen && (
-        <div className="md:hidden bg-royal-950/95 backdrop-blur-xl border-t border-gold-500/20 px-4 py-4 space-y-3">
+        <div className="md:hidden bg-royal-950/95 backdrop-blur-xl border-t border-gold-500/20 px-4 py-4 space-y-3 animate-fade-in">
           <MobileNavLink href="/" onClick={closeMobile}>Home</MobileNavLink>
           <MobileNavLink href="/about" onClick={closeMobile}>About</MobileNavLink>
-          <MobileNavLink href="/admissions" onClick={closeMobile}>Admissions</MobileNavLink>
+          {/* Admissions hidden when logged in */}
+          {!user && <MobileNavLink href="/admissions" onClick={closeMobile}>Admissions</MobileNavLink>}
           <MobileNavLink href="/gallery" onClick={closeMobile}>Gallery</MobileNavLink>
           <MobileNavLink href="/contact" onClick={closeMobile}>Contact</MobileNavLink>
           {user ? (
@@ -215,6 +226,17 @@ export default function Navbar() {
           )}
         </div>
       )}
+
+      {/* Simple fade-in animation for dropdowns */}
+      <style jsx>{`
+        @keyframes fadeIn {
+          from { opacity: 0; transform: translateY(-5px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in {
+          animation: fadeIn 0.2s ease-out;
+        }
+      `}</style>
     </nav>
   );
 }
@@ -226,7 +248,7 @@ function NavLink({ href, children }) {
       className="relative text-gold-200 hover:text-gold-400 transition-colors duration-300 py-1 group"
     >
       {children}
-      <span className="absolute bottom-0 left-1/2 -translate-x-1/2 w-0 h-0.5 bg-gold-500 group-hover:w-full transition-all duration-300" />
+      <span className="absolute bottom-0 left-1/2 -translate-x-1/2 w-0 h-0.5 bg-gold-500 group-hover:w-full transition-all duration-300 rounded-full" />
     </Link>
   );
 }

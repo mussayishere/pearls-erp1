@@ -3,12 +3,22 @@
 import { useState, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { useAuth } from "@/hooks/useAuth";
 import Link from "next/link";
+import usePageTitle from "@/hooks/usePageTitle";
 
 /* ==========================================
    Reusable Animated Modal Component
    ========================================== */
 function Modal({ isOpen, onClose, children }) {
+  const { user } = useAuth();   // if not already imported
+const router = useRouter();
+
+useEffect(() => {
+  if (user) {
+    router.replace("/dashboard");   // or router.replace("/") if you prefer
+  }
+}, [user, router]);
   const overlayRef = useRef(null);
 
   useEffect(() => {
@@ -56,6 +66,7 @@ function Modal({ isOpen, onClose, children }) {
    Main Login Page (with Yeti Avatar)
    ========================================== */
 export default function LoginPage() {
+usePageTitle("Login");
   const router = useRouter();
 
   // Basic login states

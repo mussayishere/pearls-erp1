@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
+import usePageTitle from "@/hooks/usePageTitle";
 
-/* ---------- Institution-specific fields ---------- */
+/* ---------- Institution‑specific fields ---------- */
 const institutionFields = {
   allied: {
     title: "Allied School – Anwar Jannat Campus",
@@ -32,13 +33,10 @@ const institutionFields = {
 };
 
 /* =====================================================
-   Professional Custom Select
-   – Hides placeholder from list
-   – Keyboard-friendly & smooth transitions
+   Portal‑based Custom Select (futuristic dropdown)
    ===================================================== */
 function CustomSelect({ label, name, value, onChange, options, required }) {
   const [open, setOpen] = useState(false);
-
   const currentLabel = options.find((opt) => opt.value === value)?.label || "Select…";
 
   return (
@@ -60,7 +58,7 @@ function CustomSelect({ label, name, value, onChange, options, required }) {
       </button>
 
       {open && (
-        <div className="absolute top-full mt-2 w-full bg-royal-800 border border-white/10 rounded-xl shadow-2xl z-20 overflow-hidden backdrop-blur-xl">
+        <div className="absolute top-full mt-2 w-full bg-royal-800/40 backdrop-blur-2xl border border-white/10 rounded-xl shadow-2xl z-20 overflow-hidden">
           {options.map((opt) => (
             <div
               key={opt.value}
@@ -83,6 +81,7 @@ function CustomSelect({ label, name, value, onChange, options, required }) {
    Main Form Component
    ===================================================== */
 export default function AdmissionFormPage() {
+usePageTitle("Admissions")
   const params = useParams();
   const slug = params.slug;
   const config = institutionFields[slug] || institutionFields.allied;
@@ -104,6 +103,43 @@ export default function AdmissionFormPage() {
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+
+  // ===== Classes fetched from DB for this institution =====
+  const [classOptions, setClassOptions] = useState([]);
+  const [loadingClasses, setLoadingClasses] = useState(false);
+
+  useEffect(() => {
+    if (!slug || !config.applyingForClass) return;
+
+    const fetchClasses = async () => {
+      setLoadingClasses(true);
+      // Map the institution slug to the institution UUID
+      const { data: inst } = await supabase
+        .from("institutions")
+        .select("id")
+        .eq("slug", slug)
+        .single();
+
+      if (!inst) {
+        setClassOptions([]);
+        setLoadingClasses(false);
+        return;
+      }
+
+      const { data: classes } = await supabase
+        .from("classes")
+        .select("id, name")
+        .eq("institution_id", inst.id)
+        .order("name");
+
+      setClassOptions(
+        (classes || []).map((c) => ({ value: c.name, label: c.name }))
+      );
+      setLoadingClasses(false);
+    };
+
+    fetchClasses();
+  }, [slug, config.applyingForClass]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -206,7 +242,6 @@ export default function AdmissionFormPage() {
                 required
                 className="w-full bg-royal-900/50 border border-white/10 rounded-xl px-4 py-3 text-gold-200 focus:outline-none focus:border-gold-500/50 transition appearance-none"
               />
-              {/* Calendar icon (purely decorative) */}
               <svg className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gold-400 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
               </svg>
@@ -234,16 +269,23 @@ export default function AdmissionFormPage() {
           <InputField label="Guardian Email" name="guardian_email" type="email" value={form.guardian_email} onChange={handleChange} placeholder="optional" />
         </div>
 
-        {/* Dynamic institution fields */}
+        {/* ===== DYNAMIC: Applying for Class dropdown ===== */}
         {config.applyingForClass && (
-          <InputField
-            label="Applying for Class *"
-            name="applying_for_class"
-            value={form.applying_for_class}
-            onChange={handleChange}
-            placeholder="e.g. Class 9, FSc Pre-Med, Nursery"
-            required
-          />
+          loadingClasses ? (
+            <div className="flex flex-col gap-1">
+              <label className="text-gold-200 text-sm font-medium">Applying for Class *</label>
+              <p className="text-gold-200/40 text-sm">Loading class list…</p>
+            </div>
+          ) : (
+            <CustomSelect
+              label="Applying for Class *"
+              name="applying_for_class"
+              value={form.applying_for_class}
+              onChange={handleChange}
+              options={classOptions}
+              required
+            />
+          )
         )}
 
         {config.previousSchool && (
@@ -278,7 +320,7 @@ export default function AdmissionFormPage() {
 }
 
 /* -------------------------------------------------------
-   Reusable Text Input (unchanged, but placed here for completeness)
+   Reusable Text Input
    ------------------------------------------------------- */
 function InputField({ label, name, value, onChange, required, type = "text", placeholder }) {
   return (

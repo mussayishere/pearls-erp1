@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabase";
 
 /* ============================================
-   Reusable Custom Select (same as admissions)
+   Reusable Custom Select (unchanged)
    ============================================ */
 function CustomSelect({ label, name, value, onChange, options, required }) {
   const [open, setOpen] = useState(false);
@@ -76,6 +76,10 @@ export default function Staff() {
   const [error, setError] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
 
+  // Remove confirmation
+  const [removeStaffId, setRemoveStaffId] = useState(null);
+  const [removeStaffName, setRemoveStaffName] = useState("");
+
   useEffect(() => {
     fetchStaff();
     fetchInstitutions();
@@ -95,61 +99,57 @@ export default function Staff() {
   }
 
   async function handleAddStaff(e) {
-  e.preventDefault();
-  setError("");
-  setSuccessMsg("");
+    e.preventDefault();
+    setError("");
+    setSuccessMsg("");
 
-  if (formRole !== "admin" && formData.institution_ids.length === 0) {
-    setError("Please select at least one institution.");
-    return;
+    if (formRole !== "admin" && formData.institution_ids.length === 0) {
+      setError("Please select at least one institution.");
+      return;
+    }
+
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) {
+      setError("You are not logged in.");
+      return;
+    }
+
+    const primaryInst = formRole !== "admin" ? formData.institution_ids[0] : null;
+
+    const res = await fetch("/api/admin/create-user", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: formData.email,
+        password: formData.password,
+        full_name: formData.full_name,
+        role: formRole,
+        institution_id: primaryInst,
+        adminToken: session.access_token,
+      }),
+    });
+
+    const result = await res.json();
+
+    if (!res.ok) {
+      setError(result.error || "Failed to create staff.");
+      return;
+    }
+
+    if (formRole !== "admin" && formData.institution_ids.length > 1) {
+      const userId = result.userId;
+      const rows = formData.institution_ids.map((instId) => ({
+        user_id: userId,
+        institution_id: instId,
+      }));
+      await supabase.from("user_institutions").insert(rows);
+    }
+
+    setShowForm(false);
+    setFormData({ full_name: "", email: "", password: "", institution_ids: [] });
+    setSuccessMsg("Staff added successfully!");
+    fetchStaff();
   }
-
-  // Get the director's current session token
-  const { data: { session } } = await supabase.auth.getSession();
-  if (!session) {
-    setError("You are not logged in.");
-    return;
-  }
-
-  // Use the safe API route (no session switch)
-  const primaryInst = formRole !== "admin" ? formData.institution_ids[0] : null;
-
-  const res = await fetch("/api/admin/create-user", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      email: formData.email,
-      password: formData.password,
-      full_name: formData.full_name,
-      role: formRole,
-      institution_id: primaryInst,
-      adminToken: session.access_token,
-    }),
-  });
-
-  const result = await res.json();
-
-  if (!res.ok) {
-    setError(result.error || "Failed to create staff.");
-    return;
-  }
-
-  // If multiple institutions were selected (for teacher / principal),
-  // insert the extra links into user_institutions
-  if (formRole !== "admin" && formData.institution_ids.length > 1) {
-    const userId = result.userId;
-    const rows = formData.institution_ids.map((instId) => ({
-      user_id: userId,
-      institution_id: instId,
-    }));
-    await supabase.from("user_institutions").insert(rows);
-  }
-
-  setShowForm(false);
-  setFormData({ full_name: "", email: "", password: "", institution_ids: [] });
-  setSuccessMsg("Staff added successfully!");
-  fetchStaff();
-}
 
   const toggleInstitution = (instId) => {
     setFormData((prev) => {
@@ -161,6 +161,39 @@ export default function Staff() {
           : [...prev.institution_ids, instId],
       };
     });
+  };
+
+  // ---- Remove staff ----
+  const handleRemoveConfirm = (staffId, staffName) => {
+    setRemoveStaffId(staffId);
+    setRemoveStaffName(staffName);
+  };
+
+  const handleRemove = async () => {
+    if (!removeStaffId) return;
+
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) return;
+
+    const res = await fetch("/api/admin/delete-user", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        userId: removeStaffId,
+        adminToken: session.access_token,
+      }),
+    });
+
+    if (res.ok) {
+      // Remove from local state immediately
+      setStaff((prev) => prev.filter((s) => s.id !== removeStaffId));
+      setSuccessMsg("Staff member removed successfully!");
+    } else {
+      setError("Failed to remove staff member.");
+    }
+
+    setRemoveStaffId(null);
+    setRemoveStaffName("");
   };
 
   return (
@@ -183,6 +216,12 @@ export default function Staff() {
         </div>
       )}
 
+      {error && (
+        <div className="mb-4 bg-red-900/20 border border-red-500/50 rounded-xl p-3 text-red-300 text-sm">
+          {error}
+        </div>
+      )}
+
       <div className="overflow-x-auto">
         <table className="w-full text-left text-sm">
           <thead>
@@ -191,6 +230,7 @@ export default function Staff() {
               <th className="py-3 px-4">Role</th>
               <th className="py-3 px-4">Institution</th>
               <th className="py-3 px-4">Email</th>
+              <th className="py-3 px-4">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -202,6 +242,14 @@ export default function Staff() {
                   {s.institutions?.name || "All"}
                 </td>
                 <td className="py-3 px-4 text-gold-200/80">{s.email || s.id}</td>
+                <td className="py-3 px-4">
+                  <button
+                    onClick={() => handleRemoveConfirm(s.id, s.full_name)}
+                    className="text-red-400 hover:text-red-300 text-xs"
+                  >
+                    Remove
+                  </button>
+                </td>
               </tr>
             ))}
           </tbody>
@@ -222,7 +270,6 @@ export default function Staff() {
               </div>
             )}
 
-            {/* Custom Role Dropdown */}
             <CustomSelect
               label="Role"
               name="role"
@@ -236,7 +283,6 @@ export default function Staff() {
               required
             />
 
-            {/* Full Name */}
             <div>
               <label className="text-gold-200 text-sm">Full Name</label>
               <input
@@ -250,7 +296,6 @@ export default function Staff() {
               />
             </div>
 
-            {/* Email */}
             <div>
               <label className="text-gold-200 text-sm">Email</label>
               <input
@@ -264,7 +309,6 @@ export default function Staff() {
               />
             </div>
 
-            {/* Password */}
             <div>
               <label className="text-gold-200 text-sm">Password</label>
               <input
@@ -279,7 +323,6 @@ export default function Staff() {
               />
             </div>
 
-            {/* Institution selection – redesigned */}
             {formRole !== "admin" && (
               <div>
                 <label className="text-gold-200 text-sm mb-2 block">
@@ -339,6 +382,33 @@ export default function Staff() {
           </form>
         </Modal>
       )}
+
+      {/* Remove Confirmation Modal */}
+      {removeStaffId && (
+        <Modal onClose={() => setRemoveStaffId(null)}>
+          <div className="space-y-4 text-center">
+            <h2 className="text-xl font-bold text-red-400 mb-2">Remove Staff</h2>
+            <p className="text-gold-200/80">
+              Are you sure you want to permanently remove{" "}
+              <strong className="text-white">{removeStaffName}</strong>? This action cannot be undone.
+            </p>
+            <div className="flex gap-3 justify-center mt-4">
+              <button
+                onClick={() => setRemoveStaffId(null)}
+                className="border border-gold-500 text-gold-400 px-4 py-2 rounded-full"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleRemove}
+                className="bg-red-600 text-white px-4 py-2 rounded-full"
+              >
+                Remove
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }
@@ -349,7 +419,6 @@ function Modal({ onClose, children }) {
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm"
       onMouseDown={(e) => {
-        // Only close if the mousedown started on the overlay, not inside modal
         if (e.target === e.currentTarget) onClose();
       }}
     >

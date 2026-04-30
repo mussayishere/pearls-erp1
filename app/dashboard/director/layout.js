@@ -92,10 +92,7 @@ export default function DirectorLayout({ children }) {
           <NavItem href="/dashboard/director" icon="📊" label="Overview" open={sidebarOpen} onClick={closeSidebar} />
           <NavItem href="/dashboard/director/analytics" icon="📈" label="Analytics" open={sidebarOpen} onClick={closeSidebar} />
           <NavItem href="/dashboard/director/staff" icon="👥" label="Staff" open={sidebarOpen} onClick={closeSidebar} />
-          <NavItem href="/dashboard/director/finance" icon="💰" label="Finance" open={sidebarOpen} onClick={closeSidebar} />
-          <NavItem href="/dashboard/director/admissions" icon="📝" label="Admissions" open={sidebarOpen} onClick={closeSidebar} />
           <NavItem href="/dashboard/director/audit-log" icon="📋" label="Audit Log" open={sidebarOpen} onClick={closeSidebar} />
-          <NavItem href="/dashboard/director/assign-classes" icon="📌" label="Assign Classes" open={sidebarOpen} onClick={closeSidebar} />
           <NavItem href="/dashboard/director/settings" icon="⚙️" label="Settings" open={sidebarOpen} onClick={closeSidebar} />
         </nav>
 

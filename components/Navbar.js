@@ -204,6 +204,7 @@ export default function Navbar() {
           {!user && <MobileNavLink href="/admissions" onClick={closeMobile}>Admissions</MobileNavLink>}
           <MobileNavLink href="/gallery" onClick={closeMobile}>Gallery</MobileNavLink>
           <MobileNavLink href="/contact" onClick={closeMobile}>Contact</MobileNavLink>
+          <MobileNavLink href="/faq">FAQ</MobileNavLink>
           {user ? (
             <>
               <MobileNavLink href={getDashboardLink()} onClick={closeMobile}>Dashboard</MobileNavLink>

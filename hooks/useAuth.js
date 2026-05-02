@@ -4,53 +4,73 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 
 export function useAuth() {
-  const [user, setUser] = useState(null);
+  const [user, setUser] = useState(undefined);
   const [profile, setProfile] = useState(null);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const getUser = async () => {
-      const { data: { user } } = await supabase.auth.getUser();
-      setUser(user);
-      if (user) {
-        const { data: profileData } = await supabase
-          .from("profiles")
-          .select("*")
-          .eq("id", user.id)
-          .single();
-        setProfile(profileData);
+    let cancelled = false;
+
+    const fetchProfile = async (userId) => {
+      const { data } = await supabase
+        .from("profiles")
+        .select("*")
+        .eq("id", userId)
+        .single();
+      if (!cancelled && data) setProfile(data);
+    };
+
+    const init = async () => {
+      try {
+        const { data: { user: currentUser } } = await supabase.auth.getUser();
+        if (cancelled) return;
+        setUser(currentUser ?? null);
+        if (currentUser) {
+          await fetchProfile(currentUser.id);
+        }
+      } catch {
+        if (!cancelled) setUser(null);
+      } finally {
+        if (!cancelled) setLoading(false);
       }
     };
-    getUser();
+
+    init();
 
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
-      setUser(session?.user ?? null);
-      if (session?.user) {
+      if (cancelled) return;
+      const newUser = session?.user ?? null;
+      setUser(newUser);
+      if (newUser) {
         supabase
           .from("profiles")
           .select("*")
-          .eq("id", session.user.id)
+          .eq("id", newUser.id)
           .single()
-          .then(({ data }) => { if (data) setProfile(data); });
+          .then(({ data }) => {
+            if (!cancelled && data) setProfile(data);
+          });
       } else {
         setProfile(null);
       }
+      setLoading(false);
     });
 
     return () => {
+      cancelled = true;
       listener.subscription.unsubscribe();
     };
   }, []);
 
   const refreshProfile = async () => {
-    if (user) {
-      const { data } = await supabase
-        .from("profiles")
-        .select("*")
-        .eq("id", user.id)
-        .single();
-      setProfile(data);
-    }
+    if (!user) return;
+    const { data } = await supabase
+      .from("profiles")
+      .select("*")
+      .eq("id", user.id)
+      .single();
+    if (data) setProfile(data);
   };
 
-  return { user, profile, refreshProfile };
+  return { user, profile, loading, refreshProfile };
 }

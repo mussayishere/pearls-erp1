@@ -76,6 +76,10 @@ export default function Staff() {
   const [error, setError] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
 
+  // Edit state
+  const [editingStaff, setEditingStaff] = useState(null); // staff object being edited
+  const [editInstIds, setEditInstIds] = useState([]);
+
   // Remove confirmation
   const [removeStaffId, setRemoveStaffId] = useState(null);
   const [removeStaffName, setRemoveStaffName] = useState("");
@@ -85,12 +89,51 @@ export default function Staff() {
     fetchInstitutions();
   }, []);
 
+  // ----- Fetch staff with ALL assigned institutions -----
   async function fetchStaff() {
-    const { data } = await supabase
+    const { data: profiles } = await supabase
       .from("profiles")
-      .select("*, institutions:primary_institution(name)")
+      .select("*, primary_institution:institutions!profiles_primary_institution_fkey(name)")
       .in("role", ["teacher", "principal", "admin"]);
-    setStaff(data || []);
+
+    if (!profiles) return;
+
+    const { data: userInsts } = await supabase
+      .from("user_institutions")
+      .select("user_id, institution_id, institution:institutions(name)");
+
+    const institutionMap = {};
+    (userInsts || []).forEach((row) => {
+      if (!institutionMap[row.user_id]) {
+        institutionMap[row.user_id] = new Set();
+      }
+      if (row.institution?.name) {
+        institutionMap[row.user_id].add(row.institution.name);
+      }
+    });
+
+    const enriched = profiles.map((p) => {
+      const primaryName = p.primary_institution?.name;
+      const additionalNames = institutionMap[p.id]
+        ? Array.from(institutionMap[p.id]).filter((n) => n !== primaryName)
+        : [];
+
+      const allNames =
+        p.role === "admin"
+          ? ["All Institutions"]
+          : primaryName
+          ? [primaryName, ...additionalNames]
+          : additionalNames.length > 0
+          ? additionalNames
+          : ["—"];
+
+      return {
+        ...p,
+        institutionNames: allNames,
+      };
+    });
+
+    setStaff(enriched);
   }
 
   async function fetchInstitutions() {
@@ -98,6 +141,7 @@ export default function Staff() {
     setInstitutions(data || []);
   }
 
+  // ----- Add staff -----
   async function handleAddStaff(e) {
     e.preventDefault();
     setError("");
@@ -163,6 +207,76 @@ export default function Staff() {
     });
   };
 
+  // ---- Open Edit Modal ----
+  function openEditModal(staffMember) {
+    if (staffMember.role === "admin") {
+      setError("Admin covers all institutions and cannot be changed.");
+      return;
+    }
+    setEditingStaff(staffMember);
+    // Pre-populate with primary institution ID
+    const existingIds = [staffMember.primary_institution?.id].filter(Boolean);
+    // We could also fetch existing user_institutions here, but for simplicity we'll trust the primary
+    // The user can select/deselect any institutions in the modal.
+    setEditInstIds(existingIds);
+    setError("");
+  }
+
+  // Actually fetch current institution IDs from the DB for the editing staff
+  useEffect(() => {
+    if (!editingStaff) return;
+    const fetchCurrentInsts = async () => {
+      const { data } = await supabase
+        .from("user_institutions")
+        .select("institution_id")
+        .eq("user_id", editingStaff.id);
+      const ids = (data || []).map((u) => u.institution_id);
+      // Also include primary institution if not already present
+      if (editingStaff.primary_institution?.id && !ids.includes(editingStaff.primary_institution.id)) {
+        ids.push(editingStaff.primary_institution.id);
+      }
+      setEditInstIds(ids);
+    };
+    fetchCurrentInsts();
+  }, [editingStaff]);
+
+  const toggleEditInstitution = (instId) => {
+    setEditInstIds((prev) =>
+      prev.includes(instId)
+        ? prev.filter((id) => id !== instId)
+        : [...prev, instId]
+    );
+  };
+
+  // ---- Save Edit ----
+  async function handleSaveEdit() {
+    if (!editingStaff) return;
+    if (editInstIds.length === 0) {
+      setError("Please select at least one institution.");
+      return;
+    }
+
+    // Update primary institution to first selected
+    const newPrimary = editInstIds[0];
+    await supabase.from("profiles").update({ primary_institution: newPrimary }).eq("id", editingStaff.id);
+
+    // Delete all existing user_institutions for this user, then re-insert the selected ones
+    await supabase.from("user_institutions").delete().eq("user_id", editingStaff.id);
+    
+    const rows = editInstIds.map((instId) => ({
+      user_id: editingStaff.id,
+      institution_id: instId,
+    }));
+    if (rows.length > 0) {
+      await supabase.from("user_institutions").insert(rows);
+    }
+
+    setSuccessMsg(`${editingStaff.full_name}'s institutions updated.`);
+    setEditingStaff(null);
+    setEditInstIds([]);
+    fetchStaff();
+  }
+
   // ---- Remove staff ----
   const handleRemoveConfirm = (staffId, staffName) => {
     setRemoveStaffId(staffId);
@@ -185,7 +299,6 @@ export default function Staff() {
     });
 
     if (res.ok) {
-      // Remove from local state immediately
       setStaff((prev) => prev.filter((s) => s.id !== removeStaffId));
       setSuccessMsg("Staff member removed successfully!");
     } else {
@@ -228,7 +341,7 @@ export default function Staff() {
             <tr className="border-b border-white/10 text-gold-400 text-xs uppercase">
               <th className="py-3 px-4">Name</th>
               <th className="py-3 px-4">Role</th>
-              <th className="py-3 px-4">Institution</th>
+              <th className="py-3 px-4">Institution(s)</th>
               <th className="py-3 px-4">Email</th>
               <th className="py-3 px-4">Actions</th>
             </tr>
@@ -239,16 +352,33 @@ export default function Staff() {
                 <td className="py-3 px-4 text-white">{s.full_name}</td>
                 <td className="py-3 px-4 text-gold-200/80 capitalize">{s.role}</td>
                 <td className="py-3 px-4 text-gold-200/80">
-                  {s.institutions?.name || "All"}
+                  {s.institutionNames?.map((name, idx) => (
+                    <span
+                      key={idx}
+                      className="inline-block bg-royal-800/50 px-2 py-0.5 rounded-full text-xs mr-1 mb-1"
+                    >
+                      {name}
+                    </span>
+                  ))}
                 </td>
                 <td className="py-3 px-4 text-gold-200/80">{s.email || s.id}</td>
                 <td className="py-3 px-4">
-                  <button
-                    onClick={() => handleRemoveConfirm(s.id, s.full_name)}
-                    className="text-red-400 hover:text-red-300 text-xs"
-                  >
-                    Remove
-                  </button>
+                  <div className="flex gap-2">
+                    {s.role !== "admin" && (
+                      <button
+                        onClick={() => openEditModal(s)}
+                        className="text-yellow-400 hover:text-yellow-300 text-xs"
+                      >
+                        Edit
+                      </button>
+                    )}
+                    <button
+                      onClick={() => handleRemoveConfirm(s.id, s.full_name)}
+                      className="text-red-400 hover:text-red-300 text-xs"
+                    >
+                      Remove
+                    </button>
+                  </div>
                 </td>
               </tr>
             ))}
@@ -256,7 +386,7 @@ export default function Staff() {
         </table>
       </div>
 
-      {/* Add Staff Modal */}
+      {/* ========== ADD STAFF MODAL ========== */}
       {showForm && (
         <Modal onClose={() => setShowForm(false)}>
           <form onSubmit={handleAddStaff} className="space-y-4">
@@ -383,7 +513,79 @@ export default function Staff() {
         </Modal>
       )}
 
-      {/* Remove Confirmation Modal */}
+      {/* ========== EDIT INSTITUTIONS MODAL ========== */}
+      {editingStaff && (
+        <Modal onClose={() => setEditingStaff(null)}>
+          <div className="space-y-4">
+            <h2 className="text-xl font-bold text-gold-400">
+              Edit Institutions — {editingStaff.full_name}
+            </h2>
+            <p className="text-gold-200/60 text-sm">
+              Current role: <span className="capitalize text-gold-300">{editingStaff.role}</span>
+            </p>
+
+            <div className="grid grid-cols-2 gap-3">
+              {institutions.map((inst) => {
+                const isChecked = editInstIds.includes(inst.id);
+                return (
+                  <button
+                    type="button"
+                    key={inst.id}
+                    onClick={() => toggleEditInstitution(inst.id)}
+                    className={`flex items-center gap-2 p-3 rounded-xl border-2 transition-all duration-200 ${
+                      isChecked
+                        ? "border-gold-500 bg-gold-500/10 shadow-[0_0_12px_rgba(212,175,55,0.25)]"
+                        : "border-white/10 bg-royal-900/30 hover:border-gold-500/40"
+                    }`}
+                  >
+                    <div
+                      className={`shrink-0 w-5 h-5 rounded-full flex items-center justify-center transition ${
+                        isChecked
+                          ? "bg-gold-500 border-2 border-gold-500"
+                          : "border-2 border-white/20"
+                      }`}
+                    >
+                      {isChecked && (
+                        <svg
+                          className="w-3 h-3 text-royal-950"
+                          fill="none"
+                          stroke="currentColor"
+                          viewBox="0 0 24 24"
+                        >
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            strokeWidth={3}
+                            d="M5 13l4 4L19 7"
+                          />
+                        </svg>
+                      )}
+                    </div>
+                    <span className="text-sm text-gold-200">{inst.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex gap-3 pt-2">
+              <button
+                onClick={handleSaveEdit}
+                className="flex-1 bg-gold-500 text-royal-950 py-2 rounded-full font-semibold hover:bg-gold-400 transition"
+              >
+                Save Changes
+              </button>
+              <button
+                onClick={() => setEditingStaff(null)}
+                className="flex-1 border border-gold-500/40 text-gold-400 py-2 rounded-full hover:bg-gold-500/10 transition"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {/* ========== REMOVE CONFIRMATION MODAL ========== */}
       {removeStaffId && (
         <Modal onClose={() => setRemoveStaffId(null)}>
           <div className="space-y-4 text-center">

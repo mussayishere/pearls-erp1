@@ -1,11 +1,11 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import Link from "next/link";
+import { supabase } from "@/lib/supabase";
 import usePageTitle from "@/hooks/usePageTitle";
 
 /* =====================================================
-   FLOATING LOGOS (background, mouse‑reactive)
+   FLOATING LOGOS (reused)
    ===================================================== */
 function FloatingLogos() {
   const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
@@ -34,7 +34,7 @@ function FloatingLogos() {
     top: `${15 + (i % 2) * 35}%`,
     delay: `${i * 0.7}s`,
     size: 50 + i * 5,
-    rot: i % 2 === 0 ? -10 - i * 2 : 10 + i * 2,
+    rot: i % 2 === 0 ? -12 - i * 2 : 12 + i * 2,
   }));
 
   return (
@@ -57,7 +57,7 @@ function FloatingLogos() {
               background: `url(${b.src}) center/contain no-repeat`,
               opacity: 0.08,
               filter: "drop-shadow(0 0 20px rgba(212,175,55,0.2))",
-              transform: `rotate(${b.rot}deg) translateX(${mousePos.x * (i % 2 === 0 ? 0.2 : -0.15)}px) translateY(${mousePos.y * 0.1}px)`,
+              transform: `rotate(${b.rot}deg) translateX(${mousePos.x * (i % 2 === 0 ? 0.25 : -0.2)}px) translateY(${mousePos.y * 0.15}px)`,
             }}
           />
         </div>
@@ -67,9 +67,9 @@ function FloatingLogos() {
 }
 
 /* =====================================================
-   MAGNETIC BUTTON (reused)
+   MAGNETIC BUTTON
    ===================================================== */
-function MagneticButton({ children, variant = "filled", onClick }) {
+function MagneticButton({ children, variant = "filled", onClick, type = "button", disabled = false }) {
   const btnRef = useRef(null);
   const [pos, setPos] = useState({ x: 0, y: 0 });
 
@@ -87,12 +87,14 @@ function MagneticButton({ children, variant = "filled", onClick }) {
     "inline-block px-10 py-4 rounded-full font-semibold text-sm tracking-wide transition-all duration-300";
   const variantClasses =
     variant === "filled"
-      ? "bg-gold-500 text-royal-950 hover:bg-gold-400 hover:shadow-[0_0_40px_rgba(212,175,55,0.5)]"
-      : "border-2 border-gold-500/60 text-gold-400 hover:bg-gold-500/10 hover:border-gold-400";
+      ? "bg-gold-500 text-royal-950 hover:bg-gold-400 hover:shadow-[0_0_40px_rgba(212,175,55,0.5)] disabled:opacity-50 disabled:cursor-not-allowed"
+      : "border-2 border-gold-500/60 text-gold-400 hover:bg-gold-500/10 hover:border-gold-400 disabled:opacity-50 disabled:cursor-not-allowed";
 
   return (
     <button
+      type={type}
       onClick={onClick}
+      disabled={disabled}
       ref={btnRef}
       onMouseMove={handleMouseMove}
       onMouseLeave={handleMouseLeave}
@@ -108,19 +110,37 @@ function MagneticButton({ children, variant = "filled", onClick }) {
    MAIN CONTACT PAGE
    ===================================================== */
 export default function ContactPage() {
-usePageTitle("Contact")
-  const [form, setForm] = useState({ name: "", email: "", message: "" });
-  const [sent, setSent] = useState(false);
+  usePageTitle("Contact Us");
 
-  const handleSubmit = (e) => {
+  const [form, setForm] = useState({ name: "", email: "", message: "" });
+  const [loading, setLoading] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [error, setError] = useState("");
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    setSent(true);
-    // Later connect to a real webhook / API
+    setError("");
+    setLoading(true);
+
+    const { error: insertError } = await supabase.from("messages").insert([
+      {
+        name: form.name,
+        email: form.email,
+        message: form.message,
+      },
+    ]);
+
+    setLoading(false);
+
+    if (insertError) {
+      setError("Could not send your message. Please try again.");
+    } else {
+      setSent(true);
+    }
   };
 
   return (
     <main className="relative pt-24 pb-20 px-6 max-w-6xl mx-auto overflow-x-hidden">
-      {/* Floating logos */}
       <FloatingLogos />
 
       {/* Hero */}
@@ -198,14 +218,19 @@ usePageTitle("Contact")
                 />
                 <textarea
                   placeholder="Your Message"
-                  rows={4}
+                  rows={5}
                   value={form.message}
                   onChange={(e) => setForm({ ...form, message: e.target.value })}
                   className="w-full bg-royal-900/50 border border-white/10 rounded-xl px-4 py-3 text-gold-200 placeholder:text-gold-200/40 focus:outline-none focus:border-gold-500/50 transition resize-none"
                   required
                 />
-                <MagneticButton variant="filled">
-                  Send Message
+                {error && (
+                  <div className="bg-red-900/20 border border-red-500/50 rounded-xl p-3 text-red-300 text-sm">
+                    {error}
+                  </div>
+                )}
+                <MagneticButton type="submit" variant="filled" disabled={loading}>
+                  {loading ? "Sending…" : "Send Message"}
                 </MagneticButton>
               </form>
             )}

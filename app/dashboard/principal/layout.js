@@ -8,7 +8,7 @@ import { useAuth } from "@/hooks/useAuth";
 
 export default function PrincipalLayout({ children }) {
   const router = useRouter();
-  const { user, profile } = useAuth();
+  const { user, profile, loading } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [authorized, setAuthorized] = useState(false);
   const [isDesktop, setIsDesktop] = useState(false);
@@ -21,7 +21,7 @@ export default function PrincipalLayout({ children }) {
   }, []);
 
   useEffect(() => {
-    if (user === null) return;
+    if (loading) return;
     if (!user) {
       router.push("/login");
       return;
@@ -32,7 +32,7 @@ export default function PrincipalLayout({ children }) {
       setAuthorized(true);
       setSidebarOpen(window.innerWidth >= 768);
     }
-  }, [user, profile, router]);
+  }, [user, profile, loading, router]);
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
@@ -92,6 +92,7 @@ export default function PrincipalLayout({ children }) {
           <NavItem href="/dashboard/principal" icon="📊" label="Overview" open={sidebarOpen} onClick={closeSidebar} />
           <NavItem href="/dashboard/principal/teachers" icon="👩‍🏫" label="Teachers" open={sidebarOpen} onClick={closeSidebar} />
           <NavItem href="/dashboard/principal/students" icon="🎓" label="Students" open={sidebarOpen} onClick={closeSidebar} />
+          <NavItem href="/dashboard/principal/timetable" icon="🕒" label="Timetable" open={sidebarOpen} onClick={closeSidebar} />
           <NavItem href="/dashboard/principal/attendance" icon="📅" label="Attendance" open={sidebarOpen} onClick={closeSidebar} />
           <NavItem href="/dashboard/principal/results" icon="📝" label="Results" open={sidebarOpen} onClick={closeSidebar} />
           <NavItem href="/dashboard/principal/settings" icon="⚙️" label="Settings" open={sidebarOpen} onClick={closeSidebar} />

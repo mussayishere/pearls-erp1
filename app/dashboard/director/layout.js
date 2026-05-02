@@ -8,7 +8,7 @@ import { useAuth } from "@/hooks/useAuth";
 
 export default function DirectorLayout({ children }) {
   const router = useRouter();
-  const { user, profile } = useAuth();
+  const { user, profile, loading } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [authorized, setAuthorized] = useState(false);
   const [isDesktop, setIsDesktop] = useState(false);
@@ -21,7 +21,7 @@ export default function DirectorLayout({ children }) {
   }, []);
 
   useEffect(() => {
-    if (user === null) return;
+    if (loading) return;
     if (!user) {
       router.push("/login");
       return;
@@ -32,7 +32,7 @@ export default function DirectorLayout({ children }) {
       setAuthorized(true);
       setSidebarOpen(window.innerWidth >= 768);
     }
-  }, [user, profile, router]);
+  }, [user, profile, loading, router]);
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
@@ -92,6 +92,7 @@ export default function DirectorLayout({ children }) {
           <NavItem href="/dashboard/director" icon="📊" label="Overview" open={sidebarOpen} onClick={closeSidebar} />
           <NavItem href="/dashboard/director/analytics" icon="📈" label="Analytics" open={sidebarOpen} onClick={closeSidebar} />
           <NavItem href="/dashboard/director/staff" icon="👥" label="Staff" open={sidebarOpen} onClick={closeSidebar} />
+          <NavItem href="/dashboard/director/finance" icon="💰" label="Finance" open={sidebarOpen} onClick={closeSidebar} />
           <NavItem href="/dashboard/director/audit-log" icon="📋" label="Audit Log" open={sidebarOpen} onClick={closeSidebar} />
           <NavItem href="/dashboard/director/settings" icon="⚙️" label="Settings" open={sidebarOpen} onClick={closeSidebar} />
         </nav>

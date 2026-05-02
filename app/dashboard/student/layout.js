@@ -8,7 +8,7 @@ import { useAuth } from "@/hooks/useAuth";
 
 export default function StudentLayout({ children }) {
   const router = useRouter();
-  const { user, profile } = useAuth();
+  const { user, profile, loading } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [authorized, setAuthorized] = useState(false);
   const [isDesktop, setIsDesktop] = useState(false);
@@ -21,7 +21,7 @@ export default function StudentLayout({ children }) {
   }, []);
 
   useEffect(() => {
-    if (user === null) return;
+    if (loading) return;
     if (!user) {
       router.push("/login");
       return;
@@ -32,7 +32,7 @@ export default function StudentLayout({ children }) {
       setAuthorized(true);
       setSidebarOpen(window.innerWidth >= 768);
     }
-  }, [user, profile, router]);
+  }, [user, profile, loading, router]);
 
   const handleLogout = async () => {
     await supabase.auth.signOut();

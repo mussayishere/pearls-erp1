@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/hooks/useAuth";
 import Modal from "@/components/Modal";
+import CustomSelect from "@/components/CustomSelect";
 
 export default function PaymentHistory() {
   const { user } = useAuth();
@@ -299,20 +300,9 @@ async function handleRecordPayment() {
             <h2 className="text-xl font-bold text-gold-400">Record Payment</h2>
 
             <div>
-              <label className="text-gold-200 text-sm">Student</label>
-              <select
-                value={recordForm.student_id}
-                onChange={(e) => setRecordForm({ ...recordForm, student_id: e.target.value })}
-                className="w-full bg-royal-900/50 border border-white/10 rounded-xl px-4 py-3 text-gold-200 mt-1"
-              >
-                <option value="">Select student</option>
-                {unpaidStudents.map((s) => (
-                  <option key={s.student_id} value={s.student_id}>
-                    {s.student_name} — Total Due: PKR {s.total_due.toLocaleString()} | Paid:{" "}
-                    {s.total_paid.toLocaleString()}
-                  </option>
-                ))}
-              </select>
+              <label className="text-gold-200 text-sm mb-1.5 block">Student</label>
+              <CustomSelect value={recordForm.student_id} onChange={v => setRecordForm({ ...recordForm, student_id: v })}
+                options={[{ value: "", label: "Select student" }, ...unpaidStudents.map(s => ({ value: s.student_id, label: `${s.student_name} — Due: PKR ${s.total_due.toLocaleString()}` }))]} />
             </div>
 
             <div>
@@ -326,19 +316,16 @@ async function handleRecordPayment() {
             </div>
 
             <div>
-              <label className="text-gold-200 text-sm">Method</label>
-              <select
-                value={recordForm.method}
-                onChange={(e) => setRecordForm({ ...recordForm, method: e.target.value })}
-                className="w-full bg-royal-900/50 border border-white/10 rounded-xl px-4 py-3 text-gold-200 mt-1"
-              >
-                <option value="cash">Cash</option>
-                <option value="bank">Bank Transfer</option>
-                <option value="easypaisa">Easypaisa</option>
-                <option value="jazzcash">JazzCash</option>
-                <option value="online">Online</option>
-                <option value="cheque">Cheque</option>
-              </select>
+              <label className="text-gold-200 text-sm mb-1.5 block">Method</label>
+              <CustomSelect value={recordForm.method} onChange={v => setRecordForm({ ...recordForm, method: v })}
+                options={[
+                  { value: "cash",       label: "Cash" },
+                  { value: "bank",       label: "Bank Transfer" },
+                  { value: "easypaisa",  label: "Easypaisa" },
+                  { value: "jazzcash",   label: "JazzCash" },
+                  { value: "online",     label: "Online" },
+                  { value: "cheque",     label: "Cheque" },
+                ]} />
             </div>
 
             <div>

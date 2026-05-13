@@ -1,0 +1,22 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm run *)",
+      "PowerShell(cmd /c \"cd C:\\\\Users\\\\Moosa\\\\Desktop\\\\2312\\\\something\\\\pearls-erp && npm install zod xss --save\")",
+      "PowerShell(cmd /c \"mkdir C:\\\\Users\\\\Moosa\\\\Desktop\\\\2312\\\\something\\\\pearls-erp\\\\app\\\\maintenance\")",
+      "PowerShell(cmd /c \"mkdir C:\\\\Users\\\\Moosa\\\\Desktop\\\\2312\\\\something\\\\pearls-erp\\\\contexts\")",
+      "PowerShell(cmd /c \"mkdir C:\\\\Users\\\\Moosa\\\\Desktop\\\\2312\\\\something\\\\pearls-erp\\\\app\\\\dashboard\\\\director\\\\fees && mkdir C:\\\\Users\\\\Moosa\\\\Desktop\\\\2312\\\\something\\\\pearls-erp\\\\app\\\\dashboard\\\\director\\\\fees\\\\structures && mkdir C:\\\\Users\\\\Moosa\\\\Desktop\\\\2312\\\\something\\\\pearls-erp\\\\app\\\\dashboard\\\\director\\\\fees\\\\challans && mkdir C:\\\\Users\\\\Moosa\\\\Desktop\\\\2312\\\\something\\\\pearls-erp\\\\app\\\\dashboard\\\\director\\\\fees\\\\dues && mkdir C:\\\\Users\\\\Moosa\\\\Desktop\\\\2312\\\\something\\\\pearls-erp\\\\app\\\\dashboard\\\\director\\\\fees\\\\payments && mkdir C:\\\\Users\\\\Moosa\\\\Desktop\\\\2312\\\\something\\\\pearls-erp\\\\app\\\\dashboard\\\\director\\\\admissions && mkdir C:\\\\Users\\\\Moosa\\\\Desktop\\\\2312\\\\something\\\\pearls-erp\\\\app\\\\dashboard\\\\director\\\\class-teacher && mkdir C:\\\\Users\\\\Moosa\\\\Desktop\\\\2312\\\\something\\\\pearls-erp\\\\app\\\\dashboard\\\\admin\\\\timetable\")",
+      "PowerShell(New-Item -ItemType Directory -Force \"C:\\\\Users\\\\Moosa\\\\Desktop\\\\2312\\\\something\\\\pearls-erp\\\\app\\\\dashboard\\\\director\\\\audit-log\")",
+      "PowerShell(Get-ChildItem -Path \"c:\\\\Users\\\\Moosa\\\\Desktop\\\\2312\\\\something\\\\pearls-erp\" -Recurse -Force -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch '\\(node_modules|\\\\.git|\\\\.next\\)' } | Get-Item | Select-Object FullName | Sort-Object FullName)",
+      "PowerShell(Get-ChildItem -Path \"c:\\\\Users\\\\Moosa\\\\Desktop\\\\2312\\\\something\\\\pearls-erp\" -Recurse -Depth 1 | Where-Object { $_.Name -eq \"lib\" -or $_.Name -eq \"supabase.js\" } | Select-Object FullName)",
+      "PowerShell(find \"c:\\\\Users\\\\Moosa\\\\Desktop\\\\2312\\\\something\\\\pearls-erp\" -name \"supabase.js\" -o -name \"supabase.ts\" 2>$null)",
+      "PowerShell(New-Item -ItemType Directory -Force \"c:\\\\Users\\\\Moosa\\\\Desktop\\\\2312\\\\something\\\\pearls-erp\\\\app\\\\dashboard\\\\director\\\\gallery\")",
+      "PowerShell(New-Item -ItemType Directory -Force \"c:\\\\Users\\\\Moosa\\\\Desktop\\\\2312\\\\something\\\\pearls-erp\\\\app\\\\dashboard\\\\director\\\\news\")",
+      "PowerShell(New-Item -ItemType Directory -Force \"c:\\\\Users\\\\Moosa\\\\Desktop\\\\2312\\\\something\\\\pearls-erp\\\\app\\\\dashboard\\\\admin\\\\news\")",
+      "PowerShell(Get-Process -Name \"node\" -ErrorAction SilentlyContinue)",
+      "PowerShell($bytes = [System.IO.File]::ReadAllBytes\\(\"c:\\\\Users\\\\Moosa\\\\Desktop\\\\2312\\\\something\\\\pearls-erp\\\\components\\\\DashboardLayout.js\"\\); \"First 4 bytes: $\\($bytes[0]\\) $\\($bytes[1]\\) $\\($bytes[2]\\) $\\($bytes[3]\\)\"; \"File size: $\\($bytes.Length\\) bytes\")",
+      "PowerShell($content = [System.IO.File]::ReadAllText\\(\"c:\\\\Users\\\\Moosa\\\\Desktop\\\\2312\\\\something\\\\pearls-erp\\\\components\\\\DashboardLayout.js\"\\); $lines = $content -split \"`n\"; for \\($i = 0; $i -lt $lines.Count; $i++\\) { if \\($lines[$i] -match \"gallery|news\"\\) { Write-Output \"Line $\\($i+1\\): $\\($lines[$i].Trim\\(\\)\\)\" } })",
+      "PowerShell(Get-ChildItem \"c:\\\\Users\\\\Moosa\\\\Desktop\\\\2312\\\\something\\\\pearls-erp\\\\.next\\\\dev\\\\logs\" -Force | Select-Object Name, LastWriteTime | Format-Table; Get-Content \"c:\\\\Users\\\\Moosa\\\\Desktop\\\\2312\\\\something\\\\pearls-erp\\\\.next\\\\dev\\\\logs\\\\$\\(Get-ChildItem 'c:\\\\Users\\\\Moosa\\\\Desktop\\\\2312\\\\something\\\\pearls-erp\\\\.next\\\\dev\\\\logs' | Select-Object -First 1 -ExpandProperty Name\\)\" -Tail 50 -ErrorAction SilentlyContinue)"
+    ]
+  }
+}

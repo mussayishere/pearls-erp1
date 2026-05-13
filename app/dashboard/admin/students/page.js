@@ -1,304 +1,102 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
-import { createPortal } from "react-dom";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/hooks/useAuth";
+import CustomSelect from "@/components/CustomSelect";
+import Modal from "@/components/Modal";
 
-/* ============================================
-   Futuristic Custom Select (Portal‑based)
-   ============================================ */
-function CustomSelect({ value, onChange, options, disabled = false, placeholder = "Select…" }) {
-  const [open, setOpen] = useState(false);
-  const [coords, setCoords] = useState({ top: 0, left: 0, width: 0 });
-  const buttonRef = useRef(null);
-
-  const selectedLabel = options.find((o) => o.value === value)?.label || placeholder;
-
-  const updateCoords = () => {
-    if (buttonRef.current) {
-      const rect = buttonRef.current.getBoundingClientRect();
-      setCoords({
-        top: rect.bottom + window.scrollY,
-        left: rect.left + window.scrollX,
-        width: rect.width,
-      });
-    }
-  };
-
-  const handleToggle = () => {
-    if (disabled) return;
-    if (!open) {
-      updateCoords();
-      setOpen(true);
-    } else {
-      setOpen(false);
-    }
-  };
-
-  useEffect(() => {
-    if (!open) return;
-    const handler = (e) => {
-      if (
-        buttonRef.current &&
-        !buttonRef.current.contains(e.target) &&
-        !document.getElementById("custom-dropdown-list")?.contains(e.target)
-      ) {
-        setOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-    const handler = () => updateCoords();
-    window.addEventListener("scroll", handler, true);
-    window.addEventListener("resize", handler);
-    return () => {
-      window.removeEventListener("scroll", handler, true);
-      window.removeEventListener("resize", handler);
-    };
-  }, [open]);
-
-  return (
-    <>
-      <button
-        ref={buttonRef}
-        type="button"
-        disabled={disabled}
-        onClick={handleToggle}
-        className={`bg-royal-900/50 border border-white/10 rounded-xl px-4 py-3 text-left flex items-center justify-between w-full transition ${
-          disabled ? "cursor-not-allowed opacity-60" : "hover:border-gold-500/50"
-        }`}
-      >
-        <span className={`text-sm truncate ${value ? "text-gold-200" : "text-gold-200/40"}`}>
-          {selectedLabel}
-        </span>
-        <svg
-          className={`w-4 h-4 text-gold-400 transition-transform ${open ? "rotate-180" : ""}`}
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
-        >
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-        </svg>
-      </button>
-
-      {open &&
-        createPortal(
-          <div
-            id="custom-dropdown-list"
-            className="fixed z-[9999] rounded-xl border border-white/10 bg-royal-800/90 backdrop-blur-2xl shadow-2xl overflow-hidden"
-            style={{
-              top: coords.top + 4,
-              left: coords.left,
-              width: coords.width,
-            }}
-          >
-            {options.map((opt) => (
-              <div
-                key={opt.value}
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  onChange(opt.value);
-                  setOpen(false);
-                }}
-                className="px-4 py-3 text-gold-200 hover:bg-white/5 cursor-pointer transition text-sm"
-              >
-                {opt.label}
-              </div>
-            ))}
-          </div>,
-          document.body
-        )}
-    </>
-  );
-}
-
-/* ---------- Reusable Modal ---------- */
-function Modal({ onClose, children }) {
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm"
-      onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
-    >
-      <div
-        className="bg-royal-800 border border-gold-500/20 rounded-3xl p-8 max-w-md w-full mx-4"
-        onMouseDown={(e) => e.stopPropagation()}
-      >
-        <div className="flex justify-end">
-          <button onClick={onClose} className="text-gold-400 hover:text-gold-300">
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
-        </div>
-        {children}
-      </div>
-    </div>
-  );
-}
-
-/* ============================================
-   Main Students Page
-   ============================================ */
 export default function AdminStudents() {
   const { user, profile } = useAuth();
 
-  // Students data
-  const [students, setStudents] = useState([]);
-  const [loading, setLoading] = useState(true);
-
-  // Filter states
+  const [students, setStudents]     = useState([]);
+  const [loading, setLoading]       = useState(true);
   const [institutions, setInstitutions] = useState([]);
-  const [classes, setClasses] = useState([]);
-  const [sections, setSections] = useState([]);
+  const [classes, setClasses]       = useState([]);
+  const [sections, setSections]     = useState([]);
   const [filterInstitution, setFilterInstitution] = useState("");
-  const [filterClass, setFilterClass] = useState("");
-  const [filterSection, setFilterSection] = useState("");
-  const [searchTerm, setSearchTerm] = useState("");
+  const [filterClass, setFilterClass]             = useState("");
+  const [filterSection, setFilterSection]         = useState("");
+  const [searchTerm, setSearchTerm]               = useState("");
 
-  // Add student modal
-  const [showAdd, setShowAdd] = useState(false);
-  const [instLoading, setInstLoading] = useState(false);
-  const [formData, setFormData] = useState({ full_name: "", email: "", password: "" });
+  const [showAdd, setShowAdd]             = useState(false);
+  const [formData, setFormData]           = useState({ full_name: "", email: "", password: "" });
   const [selectedInstitution, setSelectedInstitution] = useState(null);
-  const [addError, setAddError] = useState("");
-  const [successMsg, setSuccessMsg] = useState("");
+  const [addError, setAddError]           = useState("");
+  const [successMsg, setSuccessMsg]       = useState("");
 
-  // Remove confirmation
-  const [removeStudentId, setRemoveStudentId] = useState(null);
+  const [removeStudentId, setRemoveStudentId]     = useState(null);
   const [removeStudentName, setRemoveStudentName] = useState("");
 
-  // Enrollment modal
   const [enrollStudent, setEnrollStudent] = useState(null);
-  const [enrollClass, setEnrollClass] = useState("");
+  const [enrollClass, setEnrollClass]     = useState("");
   const [enrollSection, setEnrollSection] = useState("");
   const [enrollSections, setEnrollSections] = useState([]);
-  const [enrollError, setEnrollError] = useState("");
+  const [enrollError, setEnrollError]     = useState("");
 
-  // ---------- Fetch initial filter dropdowns ----------
-  useEffect(() => {
-    if (!user) return;
-    const loadFilters = async () => {
-      const { data: insts } = await supabase.from("institutions").select("*");
-      setInstitutions(insts || []);
+  const instId = profile?.primary_institution;
+  const loadRef = useRef(null);
 
-      let classQuery = supabase.from("classes").select("*");
-      if (profile?.primary_institution) {
-        classQuery = classQuery.eq("institution_id", profile.primary_institution);
-      }
-      const { data: cls } = await classQuery.order("name");
-      setClasses(cls || []);
-    };
-    loadFilters();
-  }, [user, profile]);
-
-  // When filterClass changes, fetch its sections
-  useEffect(() => {
-    if (!filterClass) {
-      setSections([]);
-      setFilterSection("");
-      return;
+  const fetchStudents = useCallback(async () => {
+    let q = supabase
+      .from("profiles")
+      .select(`id,full_name,email,institution:primary_institution(name),enrollments:student_enrollments(section:sections(id,name,class:classes(name)))`)
+      .eq("role", "student");
+    if (filterInstitution)   q = q.eq("primary_institution", filterInstitution);
+    else if (instId)          q = q.eq("primary_institution", instId);
+    if (filterSection)        q = q.eq("enrollments.section.id", filterSection);
+    if (searchTerm.trim()) {
+      const t = `%${searchTerm.trim()}%`;
+      q = q.or(`full_name.ilike.${t},email.ilike.${t}`);
     }
-    supabase
-      .from("sections")
-      .select("id, name")
-      .eq("class_id", filterClass)
-      .order("name")
+    const { data } = await q.order("full_name");
+    setStudents(data || []);
+    setLoading(false);
+  }, [instId, filterInstitution, filterSection, searchTerm]);
+
+  loadRef.current = fetchStudents;
+
+  useEffect(() => {
+    supabase.from("institutions").select("*").then(({ data }) => setInstitutions(data || []));
+    let cq = supabase.from("classes").select("*");
+    if (instId) cq = cq.eq("institution_id", instId);
+    cq.order("name").then(({ data }) => setClasses(data || []));
+  }, [instId]);
+
+  useEffect(() => {
+    if (!filterClass) { setSections([]); setFilterSection(""); return; }
+    supabase.from("sections").select("id,name").eq("class_id", filterClass).order("name")
       .then(({ data }) => setSections(data || []));
   }, [filterClass]);
 
-  // For enrollment modal: when enrollClass changes, fetch its sections
   useEffect(() => {
-    if (!enrollClass) {
-      setEnrollSections([]);
-      setEnrollSection("");
-      return;
-    }
-    supabase
-      .from("sections")
-      .select("id, name")
-      .eq("class_id", enrollClass)
-      .order("name")
+    if (!enrollClass) { setEnrollSections([]); setEnrollSection(""); return; }
+    supabase.from("sections").select("id,name").eq("class_id", enrollClass).order("name")
       .then(({ data }) => setEnrollSections(data || []));
   }, [enrollClass]);
 
-  // ---------- Fetch students with filters ----------
+  useEffect(() => { fetchStudents(); }, [fetchStudents]);
+
+  // Realtime
   useEffect(() => {
-    if (!user) return;
-    fetchStudents();
-  }, [user, filterInstitution, filterClass, filterSection, searchTerm]);
+    const ch = supabase.channel("students-rt")
+      .on("postgres_changes", { event: "*", schema: "public", table: "profiles" }, () => loadRef.current?.())
+      .on("postgres_changes", { event: "*", schema: "public", table: "student_enrollments" }, () => loadRef.current?.())
+      .subscribe();
+    return () => supabase.removeChannel(ch);
+  }, []);
 
-  useEffect(() => {
-    if (showAdd) fetchInstitutions();
-  }, [showAdd]);
-
-  async function fetchStudents() {
-    let query = supabase
-      .from("profiles")
-      .select(`
-        id,
-        full_name,
-        email,
-        institution:primary_institution(name),
-        enrollments:student_enrollments(
-          section:sections(
-            id,
-            name,
-            class:classes(name)
-          )
-        )
-      `)
-      .eq("role", "student");
-
-    if (filterInstitution) {
-      query = query.eq("primary_institution", filterInstitution);
-    } else if (profile?.primary_institution) {
-      query = query.eq("primary_institution", profile.primary_institution);
-    }
-
-    if (filterClass) {
-      query = query.eq("enrollments.section.class.id", filterClass);
-    }
-    if (filterSection) {
-      query = query.eq("enrollments.section.id", filterSection);
-    }
-
-    if (searchTerm.trim()) {
-      const term = `%${searchTerm.trim()}%`;
-      query = query.or(`full_name.ilike.${term},email.ilike.${term}`);
-    }
-
-    const { data } = await query.order("full_name");
-    setStudents(data || []);
-    setLoading(false);
-  }
-
-  async function fetchInstitutions() {
-    setInstLoading(true);
-    const { data } = await supabase.from("institutions").select("*");
-    setInstitutions(data || []);
-    setInstLoading(false);
-  }
-
-  // ---------- Add student handler ----------
   async function handleAddStudent(e) {
     e.preventDefault();
-    setAddError("");
-    setSuccessMsg("");
+    setAddError(""); setSuccessMsg("");
     if (!selectedInstitution) { setAddError("Please select an institution."); return; }
-    const trimmedEmail = formData.email.trim();
     const { data: { session } } = await supabase.auth.getSession();
-    if (!session) { setAddError("You are not logged in."); return; }
+    if (!session) { setAddError("Not logged in."); return; }
     const res = await fetch("/api/admin/create-user", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        email: trimmedEmail,
+        email: formData.email.trim(),
         password: formData.password,
         full_name: formData.full_name,
         role: "student",
@@ -307,273 +105,210 @@ export default function AdminStudents() {
       }),
     });
     const result = await res.json();
-    if (!res.ok) { setAddError(result.error || "Failed to create student."); }
-    else {
-      setShowAdd(false);
-      setFormData({ full_name: "", email: "", password: "" });
-      setSelectedInstitution(null);
-      setSuccessMsg("Student added successfully!");
-      fetchStudents();
-    }
+    if (!res.ok) { setAddError(result.error || "Failed to create student."); return; }
+    setShowAdd(false);
+    setFormData({ full_name: "", email: "", password: "" });
+    setSelectedInstitution(null);
+    setSuccessMsg("Student added successfully!");
+    fetchStudents();
+    setTimeout(() => setSuccessMsg(""), 4000);
   }
 
-  // ---------- Remove student ----------
-  const handleRemoveConfirm = (studentId, studentName) => {
-    setRemoveStudentId(studentId);
-    setRemoveStudentName(studentName);
-  };
-  const handleRemove = async () => {
+  async function handleRemove() {
     if (!removeStudentId) return;
     const { data: { session } } = await supabase.auth.getSession();
     if (!session) return;
-    const res = await fetch("/api/admin/delete-user", {
+    await fetch("/api/admin/delete-user", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ userId: removeStudentId, adminToken: session.access_token }),
     });
-    if (res.ok) { setStudents(prev => prev.filter(s => s.id !== removeStudentId)); }
-    setRemoveStudentId(null);
-    setRemoveStudentName("");
-  };
+    setRemoveStudentId(null); setRemoveStudentName("");
+    fetchStudents();
+  }
 
-  // ---------- Enrollment ----------
   async function handleEnrollSubmit() {
     if (!enrollSection) { setEnrollError("Please select a section."); return; }
     const { error } = await supabase.from("student_enrollments").upsert({
       student_id: enrollStudent.id,
       section_id: enrollSection,
     });
-    if (error) { setEnrollError(error.message); }
-    else {
-      setEnrollStudent(null);
-      setEnrollClass("");
-      setEnrollSection("");
-      fetchStudents();
-    }
+    if (error) { setEnrollError(error.message); return; }
+    setEnrollStudent(null); setEnrollClass(""); setEnrollSection("");
+    fetchStudents();
   }
-
-  if (loading) return <div className="text-gold-200/60 p-6">Loading students…</div>;
 
   const getStudentClass = (s) => {
     if (s.enrollments?.length > 0) {
       const sec = s.enrollments[0].section;
-      return sec ? `${sec.class?.name || ""} - ${sec.name}` : "—";
+      return sec ? `${sec.class?.name || ""} — ${sec.name}` : "—";
     }
     return "—";
   };
 
-  // Prepare option arrays for CustomSelect
   const institutionOptions = institutions.map(i => ({ value: i.id, label: i.name }));
-  const classOptions = classes.map(c => ({ value: c.id, label: c.name }));
-  const sectionOptions = sections.map(s => ({ value: s.id, label: s.name }));
+  const classOptions        = classes.map(c => ({ value: c.id, label: c.name }));
+  const sectionOptions      = sections.map(s => ({ value: s.id, label: s.name }));
 
   return (
-    <div>
-      <div className="flex justify-between items-center mb-6">
-        <h1 className="text-2xl font-bold text-white font-[family-name:var(--font-display)]">Students</h1>
-        <button
-          onClick={() => setShowAdd(true)}
-          className="bg-gold-500 text-royal-950 px-4 py-2 rounded-full text-sm font-semibold hover:bg-gold-400 transition"
-        >
-          Add Student
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold text-white">Students</h1>
+          <p className="text-white/40 text-sm mt-0.5">{students.length} enrolled</p>
+        </div>
+        <button onClick={() => setShowAdd(true)} className="px-5 py-2.5 rounded-xl text-sm font-semibold text-[#050816] transition hover:opacity-90" style={{ background: "linear-gradient(135deg,#E0C158,#D4AF37)" }}>
+          + Add Student
         </button>
       </div>
 
-      {/* ===== FILTERS ===== */}
-      <div className="flex flex-wrap gap-3 mb-6">
+      {successMsg && <div className="bg-green-500/10 border border-green-500/30 rounded-xl p-4 text-green-400 text-sm">{successMsg}</div>}
+
+      {/* Filters */}
+      <div className="flex flex-wrap gap-3">
         <input
-          type="text"
-          placeholder="Search name or email..."
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-          className="bg-royal-900/50 border border-white/10 rounded-xl px-4 py-2 text-gold-200 text-sm w-48"
+          type="text" placeholder="Search name or email…" value={searchTerm}
+          onChange={e => setSearchTerm(e.target.value)}
+          className="bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-white text-sm focus:outline-none focus:border-[#D4AF37]/40 w-52"
         />
-        <div className="w-48">
-          <CustomSelect
-            value={filterInstitution}
-            onChange={(val) => { setFilterInstitution(val); setFilterClass(""); setFilterSection(""); }}
-            options={institutionOptions}
-            placeholder="All Institutions"
-          />
+        {!instId && (
+          <div className="w-48">
+            <CustomSelect value={filterInstitution} onChange={v => { setFilterInstitution(v); setFilterClass(""); setFilterSection(""); }}
+              options={[{ value: "", label: "All Institutions" }, ...institutionOptions]} />
+          </div>
+        )}
+        <div className="w-44">
+          <CustomSelect value={filterClass} onChange={v => { setFilterClass(v); setFilterSection(""); }}
+            options={[{ value: "", label: "All Classes" }, ...classOptions]} />
         </div>
-        <div className="w-48">
-          <CustomSelect
-            value={filterClass}
-            onChange={(val) => { setFilterClass(val); setFilterSection(""); }}
-            options={classOptions}
-            placeholder="All Classes"
-          />
+        <div className="w-44">
+          <CustomSelect value={filterSection} onChange={setFilterSection} disabled={!filterClass}
+            options={[{ value: "", label: "All Sections" }, ...sectionOptions]} />
         </div>
-        <div className="w-48">
-          <CustomSelect
-            value={filterSection}
-            onChange={(val) => setFilterSection(val)}
-            options={sectionOptions}
-            placeholder="All Sections"
-            disabled={!filterClass}
-          />
-        </div>
-        <button
-           onClick={() => {
-            setFilterInstitution("");
-            setFilterClass("");
-            setFilterSection("");
-            setSearchTerm("");
-            }}
-            className="border border-gold-500/40 text-gold-400 px-4 py-2 rounded-full text-sm hover:bg-gold-500/10 transition">
-            Reset Filters
-          </button>
+        {(searchTerm || filterInstitution || filterClass || filterSection) && (
+          <button onClick={() => { setSearchTerm(""); setFilterInstitution(""); setFilterClass(""); setFilterSection(""); }}
+            className="border border-white/10 text-white/50 hover:text-white px-3 py-2 rounded-xl text-sm transition">Reset</button>
+        )}
       </div>
 
-      {successMsg && (
-        <div className="mb-4 bg-green-900/20 border border-green-500/50 rounded-xl p-3 text-green-300 text-sm">
-          {successMsg}
+      {/* Table */}
+      <div className="bg-white/5 border border-white/10 rounded-2xl overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-white/5 text-white/40 text-xs uppercase">
+                <th className="py-3 px-5">Name</th>
+                <th className="py-3 px-5">Email</th>
+                {!instId && <th className="py-3 px-5">Institution</th>}
+                <th className="py-3 px-5">Class / Section</th>
+                <th className="py-3 px-5">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {loading ? (
+                <tr><td colSpan={5} className="py-10 text-center text-white/30 text-sm">Loading…</td></tr>
+              ) : students.length === 0 ? (
+                <tr><td colSpan={5} className="py-10 text-center text-white/30 text-sm">No students found.</td></tr>
+              ) : students.map(s => (
+                <tr key={s.id} className="border-b border-white/5 hover:bg-white/[0.03] transition">
+                  <td className="py-3 px-5">
+                    <div className="flex items-center gap-3">
+                      <div className="w-8 h-8 rounded-full bg-blue-500/20 flex items-center justify-center text-blue-300 font-bold text-sm shrink-0">
+                        {(s.full_name || "?").charAt(0).toUpperCase()}
+                      </div>
+                      <span className="text-white">{s.full_name || "—"}</span>
+                    </div>
+                  </td>
+                  <td className="py-3 px-5 text-white/60">{s.email || "—"}</td>
+                  {!instId && <td className="py-3 px-5 text-white/50 text-xs">{s.institution?.name || "—"}</td>}
+                  <td className="py-3 px-5 text-white/60 text-xs">{getStudentClass(s)}</td>
+                  <td className="py-3 px-5">
+                    <div className="flex gap-3">
+                      <button onClick={() => { setEnrollStudent(s); setEnrollClass(""); setEnrollSection(""); setEnrollError(""); }}
+                        className="text-[#3BB4E5] hover:text-blue-300 text-xs transition">Assign Class</button>
+                      <button onClick={() => { setRemoveStudentId(s.id); setRemoveStudentName(s.full_name); }}
+                        className="text-red-400/70 hover:text-red-400 text-xs transition">Remove</button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
-      )}
-
-      {/* ===== STUDENTS TABLE ===== */}
-      <div className="overflow-x-auto">
-        <table className="w-full text-left text-sm">
-          <thead>
-            <tr className="border-b border-white/10 text-gold-400 text-xs uppercase">
-              <th className="py-3 px-4">Name</th>
-              <th className="py-3 px-4">Email</th>
-              <th className="py-3 px-4">Institution</th>
-              <th className="py-3 px-4">Class / Section</th>
-              <th className="py-3 px-4">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {students.length === 0 && (
-              <tr>
-                <td colSpan={5} className="py-10 text-center text-gold-200/40">
-                  No students found.
-                </td>
-              </tr>
-            )}
-            {students.map((s) => (
-              <tr key={s.id} className="border-b border-white/5 hover:bg-white/5">
-                <td className="py-3 px-4 text-white">{s.full_name || "—"}</td>
-                <td className="py-3 px-4 text-gold-200/80">{s.email || "—"}</td>
-                <td className="py-3 px-4 text-gold-200/80">{s.institution?.name || "—"}</td>
-                <td className="py-3 px-4 text-gold-200/80">{getStudentClass(s)}</td>
-                <td className="py-3 px-4">
-                  <div className="flex gap-2">
-                    <button
-                      onClick={() => setEnrollStudent(s)}
-                      className="text-blue-400 hover:text-blue-300 text-xs"
-                    >
-                      Assign Class
-                    </button>
-                    <button
-                      onClick={() => handleRemoveConfirm(s.id, s.full_name)}
-                      className="text-red-400 hover:text-red-300 text-xs"
-                    >
-                      Remove
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
       </div>
 
-      {/* ===== Add Student Modal ===== */}
+      {/* Add Student Modal */}
       {showAdd && (
-        <Modal onClose={() => setShowAdd(false)}>
+        <Modal onClose={() => { setShowAdd(false); setAddError(""); }}>
           <form onSubmit={handleAddStudent} className="space-y-4">
-            <h2 className="text-xl font-bold text-gold-400 mb-4 font-[family-name:var(--font-display)]">Add New Student</h2>
-            {addError && <div className="bg-red-900/20 border border-red-500/50 rounded-xl p-3 text-red-300 text-sm">{addError}</div>}
-            <div><label className="text-gold-200 text-sm">Full Name</label><input type="text" value={formData.full_name} onChange={(e) => setFormData({ ...formData, full_name: e.target.value })} className="w-full bg-royal-900/50 border border-white/10 rounded-xl px-4 py-3 text-gold-200 mt-1" required /></div>
-            <div><label className="text-gold-200 text-sm">Email</label><input type="email" value={formData.email} onChange={(e) => setFormData({ ...formData, email: e.target.value })} className="w-full bg-royal-900/50 border border-white/10 rounded-xl px-4 py-3 text-gold-200 mt-1" required /></div>
-            <div><label className="text-gold-200 text-sm">Password</label><input type="password" value={formData.password} onChange={(e) => setFormData({ ...formData, password: e.target.value })} className="w-full bg-royal-900/50 border border-white/10 rounded-xl px-4 py-3 text-gold-200 mt-1" required minLength={6} /></div>
-            {/* Institution cards – kept as stylish buttons */}
+            <h2 className="text-xl font-bold text-white mb-4">Add New Student</h2>
+            {addError && <div className="bg-red-500/10 border border-red-500/30 rounded-xl p-3 text-red-400 text-sm">{addError}</div>}
             <div>
-              <label className="text-gold-200 text-sm mb-2 block">Institution</label>
-              {instLoading && institutions.length === 0 ? (
-                <p className="text-gold-200/60 text-sm">Loading institutions…</p>
-              ) : institutions.length === 0 ? (
-                <p className="text-red-400 text-sm">No institutions found.</p>
-              ) : (
-                <div className="grid grid-cols-2 gap-3">
-                  {institutions.map(inst => {
-                    const isSelected = selectedInstitution === inst.id;
-                    return (
-                      <button
-                        type="button"
-                        key={inst.id}
-                        onClick={() => setSelectedInstitution(inst.id)}
-                        className={`flex items-center gap-2 p-3 rounded-xl border-2 transition-all duration-200 ${
-                          isSelected
-                            ? "border-gold-500 bg-gold-500/10 shadow-[0_0_12px_rgba(212,175,55,0.25)]"
-                            : "border-white/10 bg-royal-900/30 hover:border-gold-500/40"
-                        }`}
-                      >
-                        <div className={`shrink-0 w-5 h-5 rounded-full flex items-center justify-center transition ${isSelected ? "bg-gold-500 border-2 border-gold-500" : "border-2 border-white/20"}`}>
-                          {isSelected && (
-                            <svg className="w-3 h-3 text-royal-950" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
-                            </svg>
-                          )}
-                        </div>
-                        <span className="text-sm text-gold-200">{inst.name}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
+              <label className="text-white/50 text-xs mb-1.5 block">Full Name *</label>
+              <input required value={formData.full_name} onChange={e => setFormData({ ...formData, full_name: e.target.value })} className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white text-sm focus:outline-none focus:border-[#D4AF37]/40" placeholder="Student name" />
             </div>
-            <button type="submit" className="w-full bg-gold-500 text-royal-950 py-3 rounded-full font-semibold hover:bg-gold-400 transition">Create Student Account</button>
+            <div>
+              <label className="text-white/50 text-xs mb-1.5 block">Email *</label>
+              <input required type="email" value={formData.email} onChange={e => setFormData({ ...formData, email: e.target.value })} className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white text-sm focus:outline-none focus:border-[#D4AF37]/40" placeholder="student@example.com" />
+            </div>
+            <div>
+              <label className="text-white/50 text-xs mb-1.5 block">Password *</label>
+              <input required type="password" minLength={6} value={formData.password} onChange={e => setFormData({ ...formData, password: e.target.value })} className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white text-sm focus:outline-none focus:border-[#D4AF37]/40" placeholder="Min 6 characters" />
+            </div>
+            <div>
+              <label className="text-white/50 text-xs mb-2 block">Institution *</label>
+              <div className="grid grid-cols-2 gap-2">
+                {institutions.map(inst => {
+                  const sel = selectedInstitution === inst.id;
+                  return (
+                    <button type="button" key={inst.id} onClick={() => setSelectedInstitution(inst.id)}
+                      className={`p-3 rounded-xl border-2 text-sm text-left transition ${sel ? "border-[#D4AF37] bg-[#D4AF37]/10" : "border-white/10 hover:border-white/20"}`}>
+                      <span className={sel ? "text-[#D4AF37]" : "text-white/70"}>{inst.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <button type="submit" className="w-full py-3 rounded-xl font-semibold text-[#050816] transition hover:opacity-90" style={{ background: "linear-gradient(135deg,#E0C158,#D4AF37)" }}>
+              Create Student Account
+            </button>
           </form>
         </Modal>
       )}
 
-      {/* ===== Remove Confirmation Modal ===== */}
+      {/* Remove Confirmation Modal */}
       {removeStudentId && (
         <Modal onClose={() => setRemoveStudentId(null)}>
           <div className="space-y-4 text-center">
-            <h2 className="text-xl font-bold text-red-400 mb-2">Remove Student</h2>
-            <p className="text-gold-200/80">Are you sure you want to permanently remove <strong className="text-white">{removeStudentName}</strong>? This action cannot be undone.</p>
-            <div className="flex gap-3 justify-center mt-4">
-              <button onClick={() => setRemoveStudentId(null)} className="border border-gold-500 text-gold-400 px-4 py-2 rounded-full">Cancel</button>
-              <button onClick={handleRemove} className="bg-red-600 text-white px-4 py-2 rounded-full">Remove</button>
+            <div className="w-14 h-14 rounded-2xl bg-red-500/15 flex items-center justify-center mx-auto text-2xl">⚠️</div>
+            <h2 className="text-xl font-bold text-white">Remove Student</h2>
+            <p className="text-white/60 text-sm">Permanently remove <strong className="text-white">{removeStudentName}</strong>? This cannot be undone.</p>
+            <div className="flex gap-3 justify-center pt-2">
+              <button onClick={() => setRemoveStudentId(null)} className="px-5 py-2 rounded-xl border border-white/10 text-white/60 hover:text-white text-sm transition">Cancel</button>
+              <button onClick={handleRemove} className="px-5 py-2 rounded-xl bg-red-500/20 border border-red-500/30 text-red-400 hover:bg-red-500/30 text-sm transition">Remove</button>
             </div>
           </div>
         </Modal>
       )}
 
-      {/* ===== Enrollment Modal ===== */}
+      {/* Enrollment Modal */}
       {enrollStudent && (
         <Modal onClose={() => setEnrollStudent(null)}>
           <div className="space-y-4">
-            <h2 className="text-xl font-bold text-gold-400 mb-4">
-              Assign Class/Section to {enrollStudent.full_name}
-            </h2>
-            {enrollError && <div className="bg-red-900/20 border border-red-500/50 rounded-xl p-3 text-red-300 text-sm">{enrollError}</div>}
+            <h2 className="text-xl font-bold text-white mb-1">Assign Class/Section</h2>
+            <p className="text-white/50 text-sm">{enrollStudent.full_name}</p>
+            {enrollError && <div className="bg-red-500/10 border border-red-500/30 rounded-xl p-3 text-red-400 text-sm">{enrollError}</div>}
             <div>
-              <label className="text-gold-200 text-sm">Class</label>
-              <CustomSelect
-                value={enrollClass}
-                onChange={(val) => setEnrollClass(val)}
-                options={classOptions}
-                placeholder="Select class"
-              />
+              <label className="text-white/50 text-xs mb-1.5 block">Class</label>
+              <CustomSelect value={enrollClass} onChange={setEnrollClass}
+                options={[{ value: "", label: "Select class…" }, ...classOptions]} />
             </div>
             <div>
-              <label className="text-gold-200 text-sm">Section</label>
-              <CustomSelect
-                value={enrollSection}
-                onChange={(val) => setEnrollSection(val)}
-                options={enrollSections.map(s => ({ value: s.id, label: s.name }))}
-                placeholder="Select section"
-                disabled={!enrollClass}
-              />
+              <label className="text-white/50 text-xs mb-1.5 block">Section</label>
+              <CustomSelect value={enrollSection} onChange={setEnrollSection} disabled={!enrollClass}
+                options={[{ value: "", label: enrollClass ? "Select section…" : "Pick a class first" }, ...enrollSections.map(s => ({ value: s.id, label: s.name }))]} />
             </div>
-            <button
-              onClick={handleEnrollSubmit}
-              className="w-full bg-gold-500 text-royal-950 py-3 rounded-full font-semibold hover:bg-gold-400 transition"
-            >
+            <button onClick={handleEnrollSubmit} className="w-full py-3 rounded-xl font-semibold text-[#050816] transition hover:opacity-90" style={{ background: "linear-gradient(135deg,#E0C158,#D4AF37)" }}>
               Save Enrollment
             </button>
           </div>

@@ -659,36 +659,17 @@ export default function PrincipalTimetable() {
               <>
                 {/* Class selector */}
                 <div>
-                  <label className="text-gold-200 text-sm">Class</label>
-                  <select
-                    value={teacherAddClass}
-                    onChange={(e) => {
-                      setTeacherAddClass(e.target.value);
-                      setForm({ ...form, section_id: "" }); // reset section when class changes
-                    }}
-                    className="w-full bg-royal-900/50 border border-white/10 rounded-xl px-4 py-3 text-gold-200 mt-1"
-                  >
-                    <option value="">Select class</option>
-                    {classes.map((c) => (
-                      <option key={c.id} value={c.id}>{c.name}</option>
-                    ))}
-                  </select>
+                  <label className="text-gold-200 text-sm mb-1.5 block">Class</label>
+                  <CustomSelect value={teacherAddClass}
+                    onChange={v => { setTeacherAddClass(v); setForm({ ...form, section_id: "" }); }}
+                    options={[{ value: "", label: "Select class" }, ...classes.map(c => ({ value: c.id, label: c.name }))]} />
                 </div>
 
                 {/* Section selector (filtered by chosen class) */}
                 <div>
-                  <label className="text-gold-200 text-sm">Section</label>
-                  <select
-                    value={form.section_id}
-                    onChange={(e) => setForm({ ...form, section_id: e.target.value })}
-                    disabled={!teacherAddClass}
-                    className="w-full bg-royal-900/50 border border-white/10 rounded-xl px-4 py-3 text-gold-200 mt-1 disabled:opacity-60 disabled:cursor-not-allowed"
-                  >
-                    <option value="">Select section</option>
-                    {teacherSections.map((s) => (
-                      <option key={s.id} value={s.id}>{s.name}</option>
-                    ))}
-                  </select>
+                  <label className="text-gold-200 text-sm mb-1.5 block">Section</label>
+                  <CustomSelect value={form.section_id} onChange={v => setForm({ ...form, section_id: v })} disabled={!teacherAddClass}
+                    options={[{ value: "", label: "Select section" }, ...teacherSections.map(s => ({ value: s.id, label: s.name }))]} />
                 </div>
               </>
             )}
@@ -708,18 +689,9 @@ export default function PrincipalTimetable() {
 
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <label className="text-gold-200 text-sm">Day</label>
-                <select
-                  value={form.day_of_week}
-                  onChange={(e) =>
-                    setForm({ ...form, day_of_week: parseInt(e.target.value) })
-                  }
-                  className="w-full bg-royal-900/50 border border-white/10 rounded-xl px-4 py-3 text-gold-200 mt-1"
-                >
-                  {daysFull.map((d) => (
-                    <option key={d.value} value={d.value}>{d.label}</option>
-                  ))}
-                </select>
+                <label className="text-gold-200 text-sm mb-1.5 block">Day</label>
+                <CustomSelect value={String(form.day_of_week)} onChange={v => setForm({ ...form, day_of_week: parseInt(v) })}
+                  options={daysFull.map(d => ({ value: String(d.value), label: d.label }))} />
               </div>
               <div>
                 <label className="text-gold-200 text-sm">Period #</label>
@@ -753,33 +725,17 @@ export default function PrincipalTimetable() {
                 />
               </div>
               <div>
-                <label className="text-gold-200 text-sm">Subject</label>
-                <select
-                  value={form.subject_id}
-                  onChange={(e) => setForm({ ...form, subject_id: e.target.value })}
-                  className="w-full bg-royal-900/50 border border-white/10 rounded-xl px-4 py-3 text-gold-200 mt-1"
-                >
-                  <option value="">Select</option>
-                  {subjects.map((s) => (
-                    <option key={s.id} value={s.id}>{s.name}</option>
-                  ))}
-                </select>
+                <label className="text-gold-200 text-sm mb-1.5 block">Subject</label>
+                <CustomSelect value={form.subject_id} onChange={v => setForm({ ...form, subject_id: v })}
+                  options={[{ value: "", label: "Select" }, ...subjects.map(s => ({ value: s.id, label: s.name }))]} />
               </div>
 
               {/* ---- TEACHER SELECTOR (visible for class tab) ---- */}
               {formTab === "class" && (
                 <div>
-                  <label className="text-gold-200 text-sm">Teacher</label>
-                  <select
-                    value={form.teacher_id}
-                    onChange={(e) => setForm({ ...form, teacher_id: e.target.value })}
-                    className="w-full bg-royal-900/50 border border-white/10 rounded-xl px-4 py-3 text-gold-200 mt-1"
-                  >
-                    <option value="">Select</option>
-                    {teacherList.map((t) => (
-                      <option key={t.id} value={t.id}>{t.full_name}</option>
-                    ))}
-                  </select>
+                  <label className="text-gold-200 text-sm mb-1.5 block">Teacher</label>
+                  <CustomSelect value={form.teacher_id} onChange={v => setForm({ ...form, teacher_id: v })}
+                    options={[{ value: "", label: "Select" }, ...teacherList.map(t => ({ value: t.id, label: t.full_name }))]} />
                 </div>
               )}
 

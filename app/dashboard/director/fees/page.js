@@ -1,114 +1,133 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { supabase } from "@/lib/supabase";
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
+import Link from "next/link";
 
-export default function FeeDashboard() {
-  const [kpis, setKpis] = useState({
-    todayCollection: 0,
-    todayCount: 0,
-    monthCollection: 0,
-    totalOutstanding: 0,
-    overdueStudents: 0,
-  });
-  const [monthlyTrend, setMonthlyTrend] = useState([]);
-
-  useEffect(() => {
-    const fetchKpis = async () => {
-      const today = new Date().toISOString().split("T")[0];
-
-      const { data: todayPay } = await supabase
-        .from("fee_payments")
-        .select("amount")
-        .gte("receipt_date", today + "T00:00:00")
-        .lte("receipt_date", today + "T23:59:59")
-        .eq("is_void", false);
-      const todayTotal = todayPay?.reduce((s, p) => s + Number(p.amount), 0) || 0;
-      const todayCount = todayPay?.length || 0;
-
-      const firstDay = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split("T")[0];
-      const { data: monthPay } = await supabase
-        .from("fee_payments")
-        .select("amount")
-        .gte("receipt_date", firstDay)
-        .eq("is_void", false);
-      const monthTotal = monthPay?.reduce((s, p) => s + Number(p.amount), 0) || 0;
-
-      const { data: fees } = await supabase.from("fees").select("amount_due, amount_paid");
-      const outstanding = fees?.reduce((s, f) => s + (Number(f.amount_due) - Number(f.amount_paid || 0)), 0) || 0;
-
-      const { count: overdue } = await supabase
-        .from("fees")
-        .select("*", { count: "exact", head: true })
-        .eq("status", "overdue");
-
-      setKpis({
-        todayCollection: todayTotal,
-        todayCount,
-        monthCollection: monthTotal,
-        totalOutstanding: outstanding,
-        overdueStudents: overdue || 0,
-      });
-    };
-
-    const fetchTrend = async () => {
-      const { data: allPay } = await supabase
-        .from("fee_payments")
-        .select("amount, receipt_date")
-        .eq("is_void", false)
-        .order("receipt_date");
-
-      if (!allPay) return;
-      const monthlyMap = {};
-      allPay.forEach((p) => {
-        const month = p.receipt_date?.substring(0, 7);
-        if (month) monthlyMap[month] = (monthlyMap[month] || 0) + Number(p.amount);
-      });
-      const months = Object.keys(monthlyMap).sort().slice(-12);
-      setMonthlyTrend(months.map((m) => ({ month: m, collection: monthlyMap[m] })));
-    };
-
-    fetchKpis();
-    fetchTrend();
-  }, []);
-
-  return (
-    <div>
-      <h1 className="text-2xl font-bold text-white mb-6">Fee Management Dashboard</h1>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
-        <KpiCard label="Today's Collection" value={`PKR ${kpis.todayCollection.toLocaleString()}`} sub={`${kpis.todayCount} txn`} color="text-green-400" />
-        <KpiCard label="This Month" value={`PKR ${kpis.monthCollection.toLocaleString()}`} color="text-gold-400" />
-        <KpiCard label="Outstanding" value={`PKR ${kpis.totalOutstanding.toLocaleString()}`} color="text-red-400" />
-        <KpiCard label="Overdue Students" value={kpis.overdueStudents} color="text-orange-400" />
-        <KpiCard label="Net Revenue" value={`PKR ${(kpis.monthCollection - kpis.totalOutstanding).toLocaleString()}`} color="text-blue-400" />
-      </div>
-
-      <div className="bg-royal-900/30 border border-white/10 rounded-2xl p-5">
-        <h2 className="text-lg font-semibold text-gold-400 mb-4">Monthly Collection</h2>
-        {monthlyTrend.length > 0 ? (
-          <ResponsiveContainer width="100%" height={300}>
-            <BarChart data={monthlyTrend}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#ffffff10" />
-              <XAxis dataKey="month" stroke="#F4E4BC80" fontSize={12} />
-              <YAxis stroke="#F4E4BC80" fontSize={12} />
-              <Tooltip />
-              <Bar dataKey="collection" fill="#D4AF37" radius={[4,4,0,0]} />
-            </BarChart>
-          </ResponsiveContainer>
-        ) : <p className="text-gold-200/60">No data yet.</p>}
-      </div>
+function StatCard({ label, value, icon, color = "#D4AF37", href }) {
+  const inner = (
+    <div className="bg-white/5 border border-white/10 rounded-2xl p-5 hover:border-white/20 transition-all group">
+      <div className="w-10 h-10 rounded-xl flex items-center justify-center text-xl mb-3" style={{ background: color + "20" }}>{icon}</div>
+      <p className="text-2xl font-bold text-white font-mono">{value}</p>
+      <p className="text-white/50 text-sm mt-1">{label}</p>
     </div>
   );
+  return href ? <Link href={href} className="block">{inner}</Link> : inner;
 }
 
-function KpiCard({ label, value, sub, color }) {
+export default function DirectorFeesOverview() {
+  const [stats, setStats] = useState({ totalDue: 0, collected: 0, outstanding: 0, challans: 0 });
+  const [institutions, setInstitutions] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  const load = useCallback(async () => {
+    try {
+      const [{ data: fees }, { count: challans }, { data: insts }] = await Promise.all([
+        supabase.from("fees").select("amount_due,amount_paid,institution_id"),
+        supabase.from("fee_challans").select("*", { count: "exact", head: true }).eq("status", "unpaid"),
+        supabase.from("institutions").select("id,name,slug").eq("is_active", true),
+      ]);
+
+      let totalDue = 0, collected = 0;
+      (fees || []).forEach(f => {
+        totalDue += parseFloat(f.amount_due || 0);
+        collected += parseFloat(f.amount_paid || 0);
+      });
+
+      const instSummary = await Promise.all(
+        (insts || []).map(async (inst) => {
+          const { data: instFees } = await supabase
+            .from("fees")
+            .select("amount_due,amount_paid")
+            .eq("institution_id", inst.id);
+          let due = 0, paid = 0;
+          (instFees || []).forEach(f => { due += parseFloat(f.amount_due || 0); paid += parseFloat(f.amount_paid || 0); });
+          return { ...inst, due, paid, outstanding: due - paid };
+        })
+      );
+
+      setStats({ totalDue, collected, outstanding: totalDue - collected, challans: challans || 0 });
+      setInstitutions(instSummary);
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { load(); }, [load]);
+
+  const fmt = (n) => `PKR ${(n / 1000).toFixed(0)}k`;
+
+  if (loading) return <div className="space-y-4 animate-pulse">{[...Array(4)].map((_, i) => <div key={i} className="h-28 bg-white/5 rounded-2xl" />)}</div>;
+
   return (
-    <div className="bg-royal-900/30 border border-white/10 rounded-2xl p-5">
-      <p className="text-gold-200/60 text-sm">{label}</p>
-      <p className={`text-xl font-bold ${color}`}>{value}</p>
-      {sub && <p className="text-xs text-gold-200/50 mt-1">{sub}</p>}
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold text-white">Fee Management</h1>
+        <p className="text-white/40 text-sm mt-1">All institutions — overview</p>
+      </div>
+
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <StatCard label="Total Due"    value={fmt(stats.totalDue)}    icon="📋" color="#3BB4E5" href="/dashboard/director/fees/structures" />
+        <StatCard label="Collected"    value={fmt(stats.collected)}   icon="✅" color="#10b981" href="/dashboard/director/fees/payments" />
+        <StatCard label="Outstanding"  value={fmt(stats.outstanding)} icon="⚠️" color="#ef4444" href="/dashboard/director/fees/dues" />
+        <StatCard label="Unpaid Challans" value={stats.challans}      icon="📄" color="#E8743D" href="/dashboard/director/fees/challans" />
+      </div>
+
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        {[
+          { href: "/dashboard/director/fees/structures", icon: "🏗️", label: "Fee Structures" },
+          { href: "/dashboard/director/fees/challans",   icon: "📄", label: "Challans" },
+          { href: "/dashboard/director/fees/payments",   icon: "💳", label: "Payments" },
+          { href: "/dashboard/director/fees/dues",       icon: "⚠️", label: "Dues" },
+        ].map(q => (
+          <Link key={q.href} href={q.href} className="bg-white/5 border border-white/10 rounded-2xl p-4 text-center hover:bg-white/10 hover:border-white/20 transition-all group">
+            <span className="text-2xl block mb-2">{q.icon}</span>
+            <span className="text-white/60 text-xs group-hover:text-white transition">{q.label}</span>
+          </Link>
+        ))}
+      </div>
+
+      <div className="bg-white/5 border border-white/10 rounded-2xl overflow-hidden">
+        <div className="px-5 py-4 border-b border-white/5">
+          <h2 className="text-white font-semibold">Fee Summary by Institution</h2>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-white/10">
+                {["Institution", "Total Due", "Collected", "Outstanding", "Collection %"].map(h => (
+                  <th key={h} className="text-left px-5 py-3 text-white/40 font-medium">{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-white/5">
+              {institutions.length === 0 ? (
+                <tr><td colSpan={5} className="px-5 py-10 text-center text-white/30">No fee data yet</td></tr>
+              ) : institutions.map(inst => {
+                const pct = inst.due > 0 ? Math.round((inst.paid / inst.due) * 100) : 0;
+                return (
+                  <tr key={inst.id} className="hover:bg-white/5 transition">
+                    <td className="px-5 py-3 text-white font-medium">{inst.name}</td>
+                    <td className="px-5 py-3 text-white/70 font-mono">PKR {inst.due.toLocaleString()}</td>
+                    <td className="px-5 py-3 font-mono text-green-400">PKR {inst.paid.toLocaleString()}</td>
+                    <td className="px-5 py-3 font-mono text-red-400">PKR {inst.outstanding.toLocaleString()}</td>
+                    <td className="px-5 py-3">
+                      <div className="flex items-center gap-2">
+                        <div className="flex-1 bg-white/10 rounded-full h-1.5">
+                          <div className="h-full rounded-full bg-green-500" style={{ width: `${pct}%` }} />
+                        </div>
+                        <span className="text-white/50 text-xs w-10 text-right">{pct}%</span>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
   );
 }

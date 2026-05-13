@@ -114,43 +114,31 @@ usePageTitle("Login");
     }
     setLoading(true);
 
-    const { error: authError } = await supabase.auth.signInWithPassword({
-      email,
-      password,
-    });
+    try {
+      const { data: { user }, error: authError } = await supabase.auth.signInWithPassword({ email, password });
 
-    setLoading(false);
-    if (authError) {
-      setError(authError.message);
-    } else {
-      const { data: { user }, error: loginError } = await supabase.auth.signInWithPassword({
-  email,
-  password,
-});
+      if (authError) {
+        setError(authError.message);
+        return;
+      }
 
-setLoading(false);
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("role")
+        .eq("id", user.id)
+        .single();
 
-if (loginError) {
-  setError(loginError.message);
-} else {
-  const { data: profile, error: profileError } = await supabase
-    .from("profiles")
-    .select("role")
-    .eq("id", user.id)
-    .single();
-
-  if (profileError || !profile) {
-    router.push("/dashboard");
-  } else {
-    const role = profile.role;
-    if (role === "director") router.push("/dashboard/director");
-    else if (role === "admin") router.push("/dashboard/admin");
-    else if (role === "principal") router.push("/dashboard/principal");
-    else if (role === "teacher") router.push("/dashboard/teacher");
-    else if (role === "student") router.push("/dashboard/student");
-    else router.push("/dashboard"); // fallback
-  }
-}
+      const role = profile?.role;
+      if (role === "director")       router.replace("/dashboard/director");
+      else if (role === "admin")     router.replace("/dashboard/admin");
+      else if (role === "principal") router.replace("/dashboard/principal");
+      else if (role === "teacher")   router.replace("/dashboard/teacher");
+      else if (role === "student")   router.replace("/dashboard/student");
+      else                           router.replace("/dashboard");
+    } catch (err) {
+      setError(err.message || "Login failed. Please try again.");
+    } finally {
+      setLoading(false);
     }
   };
 

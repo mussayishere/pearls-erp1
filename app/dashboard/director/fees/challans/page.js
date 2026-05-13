@@ -1,258 +1,177 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { supabase } from "@/lib/supabase";
 import CustomSelect from "@/components/CustomSelect";
+import Modal from "@/components/Modal";
+import { useToast } from "@/contexts/ToastContext";
 
-export default function GenerateChallans() {
-  // ----- Dropdown data -----
+const STATUS_COLORS = { unpaid: "bg-red-500/20 text-red-400", paid: "bg-green-500/20 text-green-400", partial: "bg-yellow-500/20 text-yellow-400", cancelled: "bg-white/10 text-white/40" };
+const PAGE_SIZE = 20;
+
+export default function DirectorChallans() {
+  const toast = useToast();
+  const [challans, setChallans] = useState([]);
   const [institutions, setInstitutions] = useState([]);
-  const [selectedInstitution, setSelectedInstitution] = useState("");
-  const [classes, setClasses] = useState([]);
-  const [selectedClass, setSelectedClass] = useState("");
+  const [students, setStudents] = useState([]);
+  const [feeStructures, setFeeStructures] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [showModal, setShowModal] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [statusFilter, setStatusFilter] = useState("");
+  const [instFilter, setInstFilter] = useState("");
+  const [page, setPage] = useState(0);
+  const [form, setForm] = useState({ student_id: "", fee_structure_id: "", institution_id: "", due_date: "", amount: "", month: "" });
 
-  // ----- Form -----
-  const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));   // "2026-05"
-  const [amount, setAmount] = useState("");
-  const [preview, setPreview] = useState(null);     // { count, totalAmount, students }
-  const [message, setMessage] = useState({ text: "", type: "" });   // success / error
-  const [generating, setGenerating] = useState(false);
-
-  // Fetch institutions
-  useEffect(() => {
-    supabase.from("institutions").select("*").order("name").then(({ data }) => setInstitutions(data || []));
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [{ data: insts }, { data: chal }, { data: studs }, { data: structs }] = await Promise.all([
+        supabase.from("institutions").select("id,name").eq("is_active", true),
+        supabase.from("fee_challans").select("*,profiles(full_name),institutions(name),fee_structures(name)").order("created_at", { ascending: false }).limit(500),
+        supabase.from("profiles").select("id,full_name,primary_institution").eq("role", "student").eq("is_active", true).order("full_name"),
+        supabase.from("fee_structures").select("id,name,amount"),
+      ]);
+      setInstitutions(insts || []);
+      setChallans(chal || []);
+      setStudents(studs || []);
+      setFeeStructures(structs || []);
+    } catch (e) { toast.error(e.message); }
+    finally { setLoading(false); }
   }, []);
 
-  // Fetch classes when institution changes
-  useEffect(() => {
-    if (!selectedInstitution) {
-      setClasses([]);
-      setSelectedClass("");
-      return;
-    }
-    supabase
-      .from("classes")
-      .select("id, name")
-      .eq("institution_id", selectedInstitution)
-      .order("name")
-      .then(({ data }) => setClasses(data || []));
-  }, [selectedInstitution]);
+  useEffect(() => { load(); }, [load]);
 
-  // Clear previous preview on any filter change
-  useEffect(() => {
-    setPreview(null);
-    setMessage({ text: "", type: "" });
-  }, [selectedInstitution, selectedClass, month, amount]);
-
-  // ----- Preview -----
-  async function handlePreview() {
-    if (!selectedClass || !month || !amount) {
-      setMessage({ text: "Fill all fields: institution, class, month, amount.", type: "error" });
-      return;
-    }
-
-    setMessage({ text: "Calculating preview…", type: "" });
-    setPreview(null);
-
-    // Get sections of this class
-    const { data: sectionsData, error: sectionsErr } = await supabase
-      .from("sections")
-      .select("id")
-      .eq("class_id", selectedClass);
-
-    if (sectionsErr) {
-      setMessage({ text: "Error fetching sections: " + sectionsErr.message, type: "error" });
-      return;
-    }
-    const sectionIds = (sectionsData || []).map((s) => s.id);
-    if (sectionIds.length === 0) {
-      setMessage({ text: "This class has no sections. Create sections first.", type: "error" });
-      return;
-    }
-
-    // Get students enrolled in those sections (unique)
-    const { data: enrollments, error: enrollErr } = await supabase
-      .from("student_enrollments")
-      .select("student_id, student:profiles(full_name)")
-      .in("section_id", sectionIds);
-
-    if (enrollErr) {
-      setMessage({ text: "Error fetching students: " + enrollErr.message, type: "error" });
-      return;
-    }
-
-    // Unique student list
-    const studentMap = new Map();
-    (enrollments || []).forEach((e) => {
-      if (e.student_id && !studentMap.has(e.student_id)) {
-        studentMap.set(e.student_id, { id: e.student_id, name: e.student?.full_name || "Unknown" });
-      }
-    });
-    const allStudents = Array.from(studentMap.values());
-
-    if (allStudents.length === 0) {
-      setMessage({ text: "No students enrolled in this class.", type: "error" });
-      return;
-    }
-
-    // Check existing fee records for this month to avoid duplicates
-    const { data: existingFees, error: feeErr } = await supabase
-      .from("fees")
-      .select("student_id")
-      .eq("month", month)
-      .in("student_id", allStudents.map((s) => s.id));
-
-    if (feeErr) {
-      setMessage({ text: "Error checking existing fees: " + feeErr.message, type: "error" });
-      return;
-    }
-
-    const existingSet = new Set((existingFees || []).map((f) => f.student_id));
-    const toGenerate = allStudents.filter((s) => !existingSet.has(s.id));
-
-    if (toGenerate.length === 0) {
-      setMessage({ text: "All students already have a challan for this month.", type: "info" });
-    } else {
-      setPreview({
-        count: toGenerate.length,
-        totalAmount: parseFloat(amount) * toGenerate.length,
-        students: toGenerate,
+  async function generate() {
+    if (!form.student_id || !form.due_date || !form.amount) { toast.error("Student, due date and amount required."); return; }
+    setSaving(true);
+    try {
+      const { error } = await supabase.from("fee_challans").insert({
+        student_id: form.student_id,
+        fee_structure_id: form.fee_structure_id || null,
+        institution_id: form.institution_id || null,
+        due_date: form.due_date,
+        amount: parseFloat(form.amount),
+        month: form.month || null,
+        status: "unpaid",
       });
-      setMessage({ text: "", type: "" });
-    }
+      if (error) throw error;
+      toast.success("Challan generated.");
+      setShowModal(false);
+      setForm({ student_id: "", fee_structure_id: "", institution_id: "", due_date: "", amount: "", month: "" });
+      load();
+    } catch (e) { toast.error(e.message); }
+    finally { setSaving(false); }
   }
 
-  // ----- Generate -----
-  async function handleGenerate() {
-    if (!preview || preview.count === 0) return;
-    setGenerating(true);
-    setMessage({ text: "Generating…", type: "" });
-
-    // Get institution ID from class
-    const { data: classInfo } = await supabase
-      .from("classes")
-      .select("institution_id")
-      .eq("id", selectedClass)
-      .single();
-
-    const institutionId = classInfo?.institution_id || null;
-
-    const rows = preview.students.map((s) => ({
-      student_id: s.id,
-      month,
-      amount_due: parseFloat(amount),
-      amount_paid: 0,
-      status: "unpaid",
-      due_date: new Date().toISOString().split("T")[0],
-      institution_id: institutionId,
-    }));
-
-    const { error } = await supabase.from("fees").insert(rows);
-
-    if (error) {
-      setMessage({ text: "Error: " + error.message, type: "error" });
-    } else {
-      setMessage({
-        text: `Successfully generated ${rows.length} challans for ${month}.`,
-        type: "success",
-      });
-      setPreview(null);   // clear preview
-    }
-    setGenerating(false);
-  }
+  const filtered = challans.filter(c => {
+    if (statusFilter && c.status !== statusFilter) return false;
+    if (instFilter && c.institution_id !== instFilter) return false;
+    return true;
+  });
+  const paginated = filtered.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
+  const totalPages = Math.ceil(filtered.length / PAGE_SIZE);
 
   return (
-    <div>
-      <h1 className="text-2xl font-bold text-white mb-6">Generate Challans</h1>
-
-      {/* ===== FILTERS ===== */}
-      <div className="flex flex-wrap gap-4 mb-6 items-end">
-        <div className="w-48">
-          <label className="text-gold-200 text-sm block mb-1">Institution</label>
-          <CustomSelect
-            value={selectedInstitution}
-            onChange={(val) => {
-              setSelectedInstitution(val);
-              setSelectedClass("");
-            }}
-            options={institutions.map((i) => ({ value: i.id, label: i.name }))}
-            placeholder="Select"
-          />
-        </div>
-
-        <div className="w-48">
-          <label className="text-gold-200 text-sm block mb-1">Class</label>
-          <CustomSelect
-            value={selectedClass}
-            onChange={setSelectedClass}
-            options={classes.map((c) => ({ value: c.id, label: c.name }))}
-            placeholder="Select class"
-            disabled={!selectedInstitution}
-          />
-        </div>
-
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <label className="text-gold-200 text-sm block mb-1">Month</label>
-          <input
-            type="month"
-            value={month}
-            onChange={(e) => setMonth(e.target.value)}
-            className="bg-royal-900/50 border border-white/10 rounded-xl px-4 py-2 text-gold-200"
-          />
+          <h1 className="text-2xl font-bold text-white">Fee Challans</h1>
+          <p className="text-white/40 text-sm mt-1">{filtered.length} challans</p>
         </div>
-
-        <div>
-          <label className="text-gold-200 text-sm block mb-1">Monthly Fee (PKR)</label>
-          <input
-            type="number"
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-            className="bg-royal-900/50 border border-white/10 rounded-xl px-4 py-2 text-gold-200 w-32"
-          />
-        </div>
-
-        <button
-          onClick={handlePreview}
-          className="bg-gold-500 text-royal-950 px-4 py-2 rounded-full font-semibold self-end hover:bg-gold-400 transition"
-        >
-          Preview
+        <button onClick={() => setShowModal(true)} className="px-4 py-2.5 bg-gold-500/20 hover:bg-gold-500/30 border border-gold-500/30 text-gold-300 rounded-xl text-sm font-medium transition">
+          + Generate Challan
         </button>
       </div>
 
-      {/* ===== MESSAGE ===== */}
-      {message.text && (
-        <div
-          className={`mb-4 text-sm p-3 rounded-xl ${
-            message.type === "error"
-              ? "bg-red-900/20 border border-red-500/50 text-red-400"
-              : message.type === "success"
-              ? "bg-green-900/20 border border-green-500/50 text-green-400"
-              : "bg-royal-900/20 border border-white/10 text-gold-200"
-          }`}
-        >
-          {message.text}
+      <div className="flex flex-wrap gap-3">
+        <div className="w-40">
+          <CustomSelect value={statusFilter} onChange={v => { setStatusFilter(v); setPage(0); }} options={[{ value: "", label: "All Status" }, { value: "unpaid", label: "Unpaid" }, { value: "paid", label: "Paid" }, { value: "partial", label: "Partial" }, { value: "cancelled", label: "Cancelled" }]} />
         </div>
+        <div className="w-52">
+          <CustomSelect value={instFilter} onChange={v => { setInstFilter(v); setPage(0); }} options={[{ value: "", label: "All Institutions" }, ...institutions.map(i => ({ value: i.id, label: i.name }))]} />
+        </div>
+      </div>
+
+      {showModal && (
+        <Modal onClose={() => setShowModal(false)}>
+          <h2 className="text-white font-semibold text-lg mb-4">Generate Challan</h2>
+          <div className="space-y-3">
+            <div>
+              <label className="text-white/40 text-xs mb-1 block">Student *</label>
+              <CustomSelect value={form.student_id} onChange={v => setForm(f => ({ ...f, student_id: v }))} options={[{ value: "", label: "Select student…" }, ...students.map(s => ({ value: s.id, label: s.full_name }))]} />
+            </div>
+            <div>
+              <label className="text-white/40 text-xs mb-1 block">Fee Structure</label>
+              <CustomSelect value={form.fee_structure_id} onChange={v => {
+                const s = feeStructures.find(f => f.id === v);
+                setForm(f => ({ ...f, fee_structure_id: v, amount: s ? String(s.amount) : f.amount }));
+              }} options={[{ value: "", label: "Custom" }, ...feeStructures.map(s => ({ value: s.id, label: `${s.name} — PKR ${s.amount}` }))]} />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-white/40 text-xs mb-1 block">Amount (PKR) *</label>
+                <input type="number" value={form.amount} onChange={e => setForm(f => ({ ...f, amount: e.target.value }))} className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-white text-sm focus:outline-none" />
+              </div>
+              <div>
+                <label className="text-white/40 text-xs mb-1 block">Due Date *</label>
+                <input type="date" value={form.due_date} onChange={e => setForm(f => ({ ...f, due_date: e.target.value }))} className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-white text-sm focus:outline-none" />
+              </div>
+            </div>
+            <div>
+              <label className="text-white/40 text-xs mb-1 block">Month (optional)</label>
+              <input type="month" value={form.month} onChange={e => setForm(f => ({ ...f, month: e.target.value }))} className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-white text-sm focus:outline-none" />
+            </div>
+            <div className="flex gap-3 pt-2">
+              <button onClick={() => setShowModal(false)} className="flex-1 py-2.5 rounded-xl border border-white/10 text-white/60 text-sm transition">Cancel</button>
+              <button onClick={generate} disabled={saving} className="flex-1 py-2.5 rounded-xl bg-gold-500/20 border border-gold-500/30 text-gold-300 text-sm font-medium transition disabled:opacity-50">
+                {saving ? "Generating…" : "Generate"}
+              </button>
+            </div>
+          </div>
+        </Modal>
       )}
 
-      {/* ===== PREVIEW ===== */}
-      {preview && (
-        <div className="bg-royal-900/20 border border-white/10 rounded-2xl p-5">
-          <p className="text-gold-200 mb-2">
-            <strong>{preview.count}</strong> student(s) will receive a challan of{" "}
-            <strong>PKR {amount}</strong> each.
-          </p>
-          <p className="text-gold-200/80 text-sm mb-4">
-            Total: <strong className="text-gold-400">PKR {preview.totalAmount.toLocaleString()}</strong>
-          </p>
-          <button
-            onClick={handleGenerate}
-            disabled={generating}
-            className="bg-gold-500 text-royal-950 px-6 py-2 rounded-full font-semibold hover:bg-gold-400 transition disabled:opacity-50"
-          >
-            {generating ? "Generating…" : "Confirm & Generate"}
-          </button>
+      <div className="bg-white/5 border border-white/10 rounded-2xl overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-white/10">
+                {["Student", "Institution", "Amount", "Due Date", "Month", "Status"].map(h => (
+                  <th key={h} className="text-left px-5 py-3 text-white/40 font-medium whitespace-nowrap">{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-white/5">
+              {loading ? [...Array(6)].map((_, i) => (
+                <tr key={i}><td colSpan={6} className="px-5 py-3"><div className="h-4 bg-white/5 rounded animate-pulse" /></td></tr>
+              )) : paginated.length === 0 ? (
+                <tr><td colSpan={6} className="px-5 py-10 text-center text-white/30">No challans found</td></tr>
+              ) : paginated.map(c => (
+                <tr key={c.id} className="hover:bg-white/5 transition">
+                  <td className="px-5 py-3 text-white font-medium">{c.profiles?.full_name || "—"}</td>
+                  <td className="px-5 py-3 text-white/50">{c.institutions?.name || "—"}</td>
+                  <td className="px-5 py-3 font-mono font-semibold text-gold-300">PKR {parseFloat(c.amount).toLocaleString()}</td>
+                  <td className="px-5 py-3 text-white/60 font-mono text-xs">{c.due_date}</td>
+                  <td className="px-5 py-3 text-white/50">{c.month || "—"}</td>
+                  <td className="px-5 py-3">
+                    <span className={`text-xs px-2.5 py-1 rounded-full font-medium ${STATUS_COLORS[c.status] || STATUS_COLORS.unpaid}`}>{c.status}</span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
-      )}
+        {totalPages > 1 && (
+          <div className="flex items-center justify-between px-5 py-3 border-t border-white/5">
+            <p className="text-white/40 text-xs">Page {page + 1} of {totalPages}</p>
+            <div className="flex gap-2">
+              <button disabled={page === 0} onClick={() => setPage(p => p - 1)} className="px-3 py-1.5 rounded-lg text-xs bg-white/5 text-white/60 hover:bg-white/10 disabled:opacity-30 transition">Prev</button>
+              <button disabled={page >= totalPages - 1} onClick={() => setPage(p => p + 1)} className="px-3 py-1.5 rounded-lg text-xs bg-white/5 text-white/60 hover:bg-white/10 disabled:opacity-30 transition">Next</button>
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

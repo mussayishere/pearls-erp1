@@ -1,270 +1,241 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { supabase } from "@/lib/supabase";
 import CustomSelect from "@/components/CustomSelect";
+import Modal from "@/components/Modal";
+import { useToast } from "@/contexts/ToastContext";
+
+const PAGE_SIZE = 25;
+
+const ACTION_COLORS = {
+  insert:  "bg-green-500/15 text-green-400 border-green-500/20",
+  update:  "bg-blue-500/15 text-blue-400 border-blue-500/20",
+  delete:  "bg-red-500/15 text-red-400 border-red-500/20",
+  login:   "bg-gold-500/15 text-gold-400 border-gold-500/20",
+  logout:  "bg-white/10 text-white/50 border-white/10",
+};
+
+function actionColor(action) {
+  return ACTION_COLORS[action?.toLowerCase()] || "bg-white/10 text-white/50 border-white/10";
+}
+
+function Row({ label, value, mono = false }) {
+  return (
+    <div className="flex items-start gap-3">
+      <span className="text-white/30 w-28 shrink-0 text-sm">{label}</span>
+      <span className={`text-white/80 break-all text-sm ${mono ? "font-mono text-xs" : ""}`}>{value || "—"}</span>
+    </div>
+  );
+}
 
 export default function AuditLogPage() {
+  const toast = useToast();
   const [logs, setLogs] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [tableFilter, setTableFilter] = useState("");
+  const [actionFilter, setActionFilter] = useState("");
+  const [search, setSearch] = useState("");
+  const [tables, setTables] = useState([]);
+  const [selected, setSelected] = useState(null);
 
-  // Filters
-  const [filterAction, setFilterAction] = useState("all");
-  const [filterInstitution, setFilterInstitution] = useState("");
-  const [institutions, setInstitutions] = useState([]);
-  const [dateFrom, setDateFrom] = useState("");
-  const [dateTo, setDateTo] = useState("");
-
-  const actionTypes = [
-    { value: "all", label: "All Actions" },
-    { value: "admission", label: "Admission" },
-    { value: "student_added", label: "Student Added" },
-    { value: "teacher_added", label: "Teacher Added" },
-    { value: "principal_added", label: "Principal Added" },
-    { value: "admin_added", label: "Admin Added" },
-    { value: "finance_entry", label: "Finance Entry" },
-    { value: "class_assignment", label: "Class Assignment" },
-  ];
-
-  // Load institutions for filter
-  useEffect(() => {
-    supabase.from("institutions").select("*").order("name").then(({ data }) => setInstitutions(data || []));
-  }, []);
-
-  // Load all logs from multiple tables
-  useEffect(() => {
-    fetchLogs();
-  }, []);   // we'll refetch when filters change by calling fetchLogs manually
-
-  async function fetchLogs() {
+  const load = useCallback(async () => {
     setLoading(true);
-    const limit = 100;   // per source
+    try {
+      let query = supabase
+        .from("audit_log")
+        .select("*,profiles(full_name,role)", { count: "exact" })
+        .order("created_at", { ascending: false })
+        .range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1);
 
-    // 1. Admissions
-    let appQuery = supabase
-      .from("applications")
-      .select("*, reviewer:profiles!applications_reviewed_by_fkey(full_name), institution:institutions(name)")
-      .order("created_at", { ascending: false })
-      .limit(limit);
-    if (filterInstitution) appQuery = appQuery.eq("institution_slug", filterInstitution);
+      if (tableFilter)  query = query.eq("table_name", tableFilter);
+      if (actionFilter) query = query.eq("action", actionFilter);
 
-    const { data: admissions } = await appQuery;
+      const { data, count, error } = await query;
+      if (error) throw error;
+      setLogs(data || []);
+      setTotal(count || 0);
 
-    // 2. Finance entries
-    let finQuery = supabase
-      .from("finance_entries")
-      .select("*, creator:profiles!finance_entries_created_by_fkey(full_name), institution:institutions(name)")
-      .order("created_at", { ascending: false })
-      .limit(limit);
-    if (filterInstitution) finQuery = finQuery.eq("institution_id", filterInstitution);
+      if (tables.length === 0) {
+        const { data: tbl } = await supabase
+          .from("audit_log")
+          .select("table_name")
+          .order("table_name");
+        const unique = [...new Set((tbl || []).map(r => r.table_name).filter(Boolean))];
+        setTables(unique);
+      }
+    } catch (e) { toast.error(e.message); }
+    finally { setLoading(false); }
+  }, [page, tableFilter, actionFilter, tables.length]);
 
-    const { data: financeEntries } = await finQuery;
+  useEffect(() => { load(); }, [load]);
 
-    // 3. Class-teacher assignments
-    let assignQuery = supabase
-      .from("class_teacher_assignments")
-      .select("*, assigner:profiles!class_teacher_assignments_assigned_by_fkey(full_name), class:classes(name, institution:institutions(name))")
-      .order("created_at", { ascending: false })
-      .limit(limit);
-    // For institution filtering, we would need to join through classes -> institution. For simplicity, we'll filter after fetch if needed.
-    const { data: assignments } = await assignQuery;
+  const totalPages = Math.ceil(total / PAGE_SIZE);
 
-    // 4. New profiles (students, teachers, principals, admins)
-    let profQuery = supabase
-      .from("profiles")
-      .select("*, institution:primary_institution(name)")
-      .in("role", ["student", "teacher", "principal", "admin"])
-      .order("created_at", { ascending: false })
-      .limit(limit);
-    if (filterInstitution) profQuery = profQuery.eq("primary_institution", filterInstitution);
-
-    const { data: profiles } = await profQuery;
-
-    // Transform each source into a unified log entry
-    const unified = [];
-
-    // Admissions
-    (admissions || []).forEach((a) => {
-      unified.push({
-        id: `app-${a.id}`,
-        action: "admission",
-        description: `Application #${a.id?.slice(0, 8)} – ${a.applicant_name}`,
-        timestamp: a.created_at,
-        actor: a.reviewer?.full_name || "—",
-        institution: a.institution?.name || a.institution_slug,
-        details: `Status: ${a.status}`,
-      });
-    });
-
-    // Finance
-    (financeEntries || []).forEach((f) => {
-      unified.push({
-        id: `fin-${f.id}`,
-        action: "finance_entry",
-        description: `${f.type?.toUpperCase()}: ${f.category || ""}`,
-        timestamp: f.created_at,
-        actor: f.creator?.full_name || "—",
-        institution: f.institution?.name || "—",
-        details: `Amount: PKR ${f.amount}`,
-      });
-    });
-
-    // Class Assignments
-    (assignments || []).forEach((a) => {
-      unified.push({
-        id: `assign-${a.id}`,
-        action: "class_assignment",
-        description: `Assigned teacher to class ${a.class?.name}`,
-        timestamp: a.created_at,
-        actor: a.assigner?.full_name || "—",
-        institution: a.class?.institution?.name || "—",
-        details: `Year: ${a.academic_year}`,
-      });
-    });
-
-    // New Profiles (user creation)
-    (profiles || []).forEach((p) => {
-      const roleMap = {
-        student: "student_added",
-        teacher: "teacher_added",
-        principal: "principal_added",
-        admin: "admin_added",
-      };
-      unified.push({
-        id: `prof-${p.id}`,
-        action: roleMap[p.role] || "unknown",
-        description: `New ${p.role} created: ${p.full_name || "Unknown"}`,
-        timestamp: p.created_at,
-        actor: "—",   // We don’t know who created them yet
-        institution: p.institution?.name || "—",
-        details: p.email || "",
-      });
-    });
-
-    // Sort by timestamp descending
-    unified.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
-
-    // Apply date filters locally (since some sources may not have queried with date)
-    let filtered = unified;
-    if (dateFrom) {
-      filtered = filtered.filter((l) => new Date(l.timestamp) >= new Date(dateFrom));
-    }
-    if (dateTo) {
-      const end = new Date(dateTo);
-      end.setDate(end.getDate() + 1);
-      filtered = filtered.filter((l) => new Date(l.timestamp) < end);
-    }
-
-    // Apply action type filter
-    if (filterAction !== "all") {
-      filtered = filtered.filter((l) => l.action === filterAction);
-    }
-
-    setLogs(filtered.slice(0, 200));
-    setLoading(false);
-  }
-
-  // Manual refresh when filters change
-  useEffect(() => {
-    fetchLogs();
-  }, [filterAction, filterInstitution, dateFrom, dateTo]);
-
-  const resetFilters = () => {
-    setFilterAction("all");
-    setFilterInstitution("");
-    setDateFrom("");
-    setDateTo("");
-  };
+  const filteredLogs = search
+    ? logs.filter(l =>
+        l.profiles?.full_name?.toLowerCase().includes(search.toLowerCase()) ||
+        l.table_name?.toLowerCase().includes(search.toLowerCase()) ||
+        l.action?.toLowerCase().includes(search.toLowerCase())
+      )
+    : logs;
 
   return (
-    <div>
-      <h1 className="text-2xl font-bold text-white mb-6">Audit Log</h1>
-
-      {/* Filter bar */}
-      <div className="flex flex-wrap gap-4 mb-6 items-end">
-        <div className="w-40">
-          <label className="text-gold-200 text-sm block mb-1">Action</label>
-          <CustomSelect
-            value={filterAction}
-            onChange={setFilterAction}
-            options={actionTypes}
-            placeholder="All Actions"
-          />
-        </div>
-
-        <div className="w-48">
-          <label className="text-gold-200 text-sm block mb-1">Institution</label>
-          <CustomSelect
-            value={filterInstitution}
-            onChange={setFilterInstitution}
-            options={[{ value: "", label: "All Institutions" }, ...institutions.map((i) => ({ value: i.slug, label: i.name }))]}
-            placeholder="All Institutions"
-          />
-        </div>
-
-        <div>
-          <label className="text-gold-200 text-sm block mb-1">From</label>
-          <input
-            type="date"
-            value={dateFrom}
-            onChange={(e) => setDateFrom(e.target.value)}
-            className="bg-royal-900/50 border border-white/10 rounded-xl px-4 py-2 text-gold-200"
-          />
-        </div>
-        <div>
-          <label className="text-gold-200 text-sm block mb-1">To</label>
-          <input
-            type="date"
-            value={dateTo}
-            onChange={(e) => setDateTo(e.target.value)}
-            className="bg-royal-900/50 border border-white/10 rounded-xl px-4 py-2 text-gold-200"
-          />
-        </div>
-
-        <button
-          onClick={resetFilters}
-          className="border border-gold-500/40 text-gold-400 px-4 py-2 rounded-full text-sm hover:bg-gold-500/10 transition"
-        >
-          Reset
-        </button>
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold text-white">Audit Log</h1>
+        <p className="text-white/40 text-sm mt-1">Track all data changes and user actions across the system</p>
       </div>
 
-      {/* Table */}
-      {loading ? (
-        <p className="text-gold-200/60">Loading logs…</p>
-      ) : logs.length === 0 ? (
-        <p className="text-gold-200/60">No matching activity found.</p>
-      ) : (
+      <div className="flex flex-wrap gap-3 items-center">
+        <div className="flex-1 min-w-[180px]">
+          <input
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+            placeholder="Filter by user, table, or action…"
+            className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-white text-sm focus:outline-none placeholder:text-white/30"
+          />
+        </div>
+        <div className="w-44">
+          <CustomSelect
+            value={tableFilter}
+            onChange={v => { setTableFilter(v); setPage(0); }}
+            options={[
+              { value: "", label: "All Tables" },
+              ...tables.map(t => ({ value: t, label: t })),
+            ]}
+          />
+        </div>
+        <div className="w-40">
+          <CustomSelect
+            value={actionFilter}
+            onChange={v => { setActionFilter(v); setPage(0); }}
+            options={[
+              { value: "", label: "All Actions" },
+              { value: "insert", label: "Insert" },
+              { value: "update", label: "Update" },
+              { value: "delete", label: "Delete" },
+              { value: "login",  label: "Login" },
+              { value: "logout", label: "Logout" },
+            ]}
+          />
+        </div>
+        <p className="text-white/30 text-xs ml-auto">{total.toLocaleString()} total entries</p>
+      </div>
+
+      <div className="bg-white/5 border border-white/10 rounded-2xl overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
+          <table className="w-full text-sm min-w-[700px]">
             <thead>
-              <tr className="border-b border-white/10 text-gold-400 text-xs uppercase">
-                <th className="py-3 px-2">Timestamp</th>
-                <th className="py-3 px-2">Actor</th>
-                <th className="py-3 px-2">Action</th>
-                <th className="py-3 px-2">Institution</th>
-                <th className="py-3 px-2">Details</th>
+              <tr className="border-b border-white/10 text-left">
+                <th className="px-4 py-3 text-white/40 font-medium">Timestamp</th>
+                <th className="px-4 py-3 text-white/40 font-medium">User</th>
+                <th className="px-4 py-3 text-white/40 font-medium">Action</th>
+                <th className="px-4 py-3 text-white/40 font-medium">Table</th>
+                <th className="px-4 py-3 text-white/40 font-medium">Record ID</th>
+                <th className="px-4 py-3 text-white/40 font-medium w-6"></th>
               </tr>
             </thead>
-            <tbody>
-              {logs.map((log) => (
-                <tr key={log.id} className="border-b border-white/5 hover:bg-white/5">
-                  <td className="py-3 px-2 text-gold-200/80 text-xs font-mono">
-                    {new Date(log.timestamp).toLocaleString()}
-                  </td>
-                  <td className="py-3 px-2 text-white">{log.actor}</td>
-                  <td className="py-3 px-2">
-                    <span className="px-2 py-1 rounded-full text-xs font-medium bg-gold-500/20 text-gold-400 capitalize">
-                      {log.action.replace(/_/g, " ")}
-                    </span>
-                  </td>
-                  <td className="py-3 px-2 text-gold-200/80">{log.institution}</td>
-                  <td className="py-3 px-2 text-gold-200/80">{log.description} {log.details && `— ${log.details}`}</td>
+            <tbody className="divide-y divide-white/5">
+              {loading ? (
+                [...Array(8)].map((_, i) => (
+                  <tr key={i} className="animate-pulse">
+                    {[...Array(6)].map((_, j) => (
+                      <td key={j} className="px-4 py-3"><div className="h-4 bg-white/5 rounded" /></td>
+                    ))}
+                  </tr>
+                ))
+              ) : filteredLogs.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="px-4 py-16 text-center text-white/30">No audit entries found</td>
                 </tr>
-              ))}
+              ) : (
+                filteredLogs.map(log => (
+                  <tr
+                    key={log.id}
+                    onClick={() => setSelected(log)}
+                    className="hover:bg-white/[0.03] cursor-pointer transition"
+                  >
+                    <td className="px-4 py-3 text-white/50 text-xs whitespace-nowrap">
+                      {new Date(log.created_at).toLocaleString("en-PK")}
+                    </td>
+                    <td className="px-4 py-3">
+                      <p className="text-white text-xs font-medium">{log.profiles?.full_name || "System"}</p>
+                      {log.profiles?.role && (
+                        <p className="text-white/30 text-[10px] capitalize">{log.profiles.role}</p>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className={`text-xs px-2 py-0.5 rounded-full border font-medium capitalize ${actionColor(log.action)}`}>
+                        {log.action || "—"}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-white/60 text-xs font-mono">{log.table_name || "—"}</td>
+                    <td className="px-4 py-3 text-white/40 text-[10px] font-mono truncate max-w-[120px]">
+                      {log.record_id || "—"}
+                    </td>
+                    <td className="px-4 py-3 text-white/20 text-xs">›</td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
+
+        {totalPages > 1 && (
+          <div className="flex items-center justify-between px-4 py-3 border-t border-white/5">
+            <p className="text-white/30 text-xs">Page {page + 1} of {totalPages}</p>
+            <div className="flex gap-2">
+              <button
+                onClick={() => setPage(p => Math.max(0, p - 1))}
+                disabled={page === 0}
+                className="px-3 py-1.5 rounded-lg text-xs bg-white/5 text-white/50 hover:bg-white/10 disabled:opacity-30 transition"
+              >
+                Previous
+              </button>
+              <button
+                onClick={() => setPage(p => Math.min(totalPages - 1, p + 1))}
+                disabled={page >= totalPages - 1}
+                className="px-3 py-1.5 rounded-lg text-xs bg-white/5 text-white/50 hover:bg-white/10 disabled:opacity-30 transition"
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {selected && (
+        <Modal onClose={() => setSelected(null)} maxWidth="max-w-lg">
+          <div className="space-y-3">
+            <h2 className="text-white font-semibold text-lg mb-1">Audit Entry Detail</h2>
+            <Row label="Timestamp"  value={new Date(selected.created_at).toLocaleString("en-PK")} />
+            <Row label="User"       value={selected.profiles?.full_name || "System"} />
+            <Row label="Role"       value={selected.profiles?.role} />
+            <Row label="Action"     value={selected.action} />
+            <Row label="Table"      value={selected.table_name} mono />
+            <Row label="Record ID"  value={selected.record_id} mono />
+            {selected.ip_address && <Row label="IP Address" value={selected.ip_address} mono />}
+            {selected.old_data && (
+              <div>
+                <p className="text-white/40 text-xs mb-1">Previous Data</p>
+                <pre className="bg-black/30 rounded-xl p-3 text-white/60 text-xs overflow-x-auto whitespace-pre-wrap">
+                  {JSON.stringify(selected.old_data, null, 2)}
+                </pre>
+              </div>
+            )}
+            {selected.new_data && (
+              <div>
+                <p className="text-white/40 text-xs mb-1">New Data</p>
+                <pre className="bg-black/30 rounded-xl p-3 text-white/60 text-xs overflow-x-auto whitespace-pre-wrap">
+                  {JSON.stringify(selected.new_data, null, 2)}
+                </pre>
+              </div>
+            )}
+          </div>
+        </Modal>
       )}
     </div>
   );

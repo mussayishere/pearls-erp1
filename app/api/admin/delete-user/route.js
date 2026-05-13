@@ -10,12 +10,12 @@ export async function POST(request) {
     const body = await request.json();
     const { userId, adminToken } = body;
 
-    // 1. Verify the caller is an admin or director
     if (!adminToken) {
       return Response.json({ error: "Unauthorized: no token" }, { status: 401 });
     }
 
-    const { data: { user: caller }, error: authError } = await supabaseAdmin.auth.getUser(adminToken);
+    const { data: { user: caller }, error: authError } =
+      await supabaseAdmin.auth.getUser(adminToken);
     if (authError || !caller) {
       return Response.json({ error: "Invalid admin token" }, { status: 401 });
     }
@@ -30,14 +30,9 @@ export async function POST(request) {
       return Response.json({ error: "Caller is not an admin or director" }, { status: 403 });
     }
 
-    // 2. Delete related records that reference this user
-    //    (Delete from child tables first to avoid foreign key errors)
-    await supabaseAdmin.from("class_teacher_assignments").delete().eq("teacher_id", userId);
-    await supabaseAdmin.from("user_institutions").delete().eq("user_id", userId);
-    await supabaseAdmin.from("fees").delete().eq("student_id", userId);
-    // Add any other tables that store user_id references here
-
-    // 3. Now delete the user from auth.users (this will cascade to profiles due to FK)
+    // Cascade-delete is handled by FK constraints on all child tables.
+    // Deleting from auth.users cascades to profiles, which cascades to
+    // student_enrollments, attendance, results, fees, notes, etc.
     const { error: deleteError } = await supabaseAdmin.auth.admin.deleteUser(userId);
 
     if (deleteError) {

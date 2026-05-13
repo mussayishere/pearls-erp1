@@ -1,235 +1,162 @@
+// app/gallery/page.js
 "use client";
 
-import { useState, useEffect, useRef } from "react";
-import Link from "next/link";import usePageTitle from "@/hooks/usePageTitle";
+import { useState, useEffect } from "react";
+import Link from "next/link";
+import usePageTitle from "@/hooks/usePageTitle";
 
-/* =====================================================
-   FLOATING LOGOS
-   ===================================================== */
-function FloatingLogos() {
-  const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
-
-  useEffect(() => {
-    const handleMouse = (e) => {
-      const x = (e.clientX / window.innerWidth - 0.5) * 20;
-      const y = (e.clientY / window.innerHeight - 0.5) * 20;
-      setMousePos({ x, y });
-    };
-    window.addEventListener("mousemove", handleMouse);
-    return () => window.removeEventListener("mousemove", handleMouse);
-  }, []);
-
-  const logoSources = [
-    "/logos/pearls.png",
-    "/logos/allied.png",
-    "/logos/college.png",
-    "/logos/montessori.png",
-    "/logos/uniglobal.png",
-  ];
-
-  const books = logoSources.map((src, i) => ({
-    src,
-    left: `${10 + i * 20}%`,
-    top: `${15 + (i % 2) * 35}%`,
-    delay: `${i * 0.7}s`,
-    size: 60 + i * 5,
-    rot: i % 2 === 0 ? -12 - i * 2 : 12 + i * 2,
-  }));
-
-  return (
-    <div className="absolute inset-0 overflow-hidden pointer-events-none">
-      {books.map((b, i) => (
-        <div
-          key={i}
-          className="absolute"
-          style={{
-            left: b.left,
-            top: b.top,
-            width: b.size,
-            height: b.size * 1.3,
-            animation: `float-logo 6s ease-in-out ${b.delay} infinite`,
-          }}
-        >
-          <div
-            className="w-full h-full transition-transform duration-1000"
-            style={{
-              background: `url(${b.src}) center/contain no-repeat`,
-              opacity: 0.1,
-              filter: "drop-shadow(0 0 30px rgba(212,175,55,0.3))",
-              transform: `rotate(${b.rot}deg) translateX(${mousePos.x * (i % 2 === 0 ? 0.25 : -0.2)}px) translateY(${mousePos.y * 0.15}px)`,
-            }}
-          />
-        </div>
-      ))}
-    </div>
-  );
-}
-
-/* =====================================================
-   PARALLAX CARD
-   ===================================================== */
-function ParallaxCard({ children, className = "" }) {
-  const cardRef = useRef(null);
-  const [rotate, setRotate] = useState({ x: 0, y: 0 });
-
-  const handleMouseMove = (e) => {
-    if (!cardRef.current) return;
-    const rect = cardRef.current.getBoundingClientRect();
-    const centerX = rect.left + rect.width / 2;
-    const centerY = rect.top + rect.height / 2;
-    const rotateX = ((e.clientY - centerY) / rect.height) * 8;
-    const rotateY = ((e.clientX - centerX) / rect.width) * 8;
-    setRotate({ x: -rotateX, y: rotateY });
-  };
-
-  const handleMouseLeave = () => setRotate({ x: 0, y: 0 });
-
-  return (
-    <div
-      ref={cardRef}
-      onMouseMove={handleMouseMove}
-      onMouseLeave={handleMouseLeave}
-      className={`transition-transform duration-200 ${className}`}
-      style={{
-        transform: `perspective(800px) rotateX(${rotate.x}deg) rotateY(${rotate.y}deg)`,
-      }}
-    >
-      {children}
-    </div>
-  );
-}
-
-/* =====================================================
-   SCROLL REVEAL
-   ===================================================== */
-function Reveal({ children, className = "" }) {
+function useReveal(threshold = 0.12) {
   const ref = useRef(null);
   const [visible, setVisible] = useState(false);
-
   useEffect(() => {
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) setVisible(true);
-      },
-      { threshold: 0.1 }
+    const obs = new IntersectionObserver(
+      ([e]) => { if (e.isIntersecting) { setVisible(true); obs.disconnect(); } },
+      { threshold }
     );
-    if (ref.current) observer.observe(ref.current);
-    return () => observer.disconnect();
-  }, []);
+    if (ref.current) obs.observe(ref.current);
+    return () => obs.disconnect();
+  }, [threshold]);
+  return [ref, visible];
+}
 
+function Reveal({ children, delay = 0, className = "" }) {
+  const [ref, visible] = useReveal();
   return (
-    <div
-      ref={ref}
-      className={`transition-all duration-700 ${visible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-10"} ${className}`}
-    >
+    <div ref={ref}
+      className={`transition-all duration-700 ${visible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-8"} ${className}`}
+      style={{ transitionDelay: `${delay}ms` }}>
       {children}
     </div>
   );
 }
 
-/* =====================================================
-   MAIN GALLERY PAGE
-   ===================================================== */
+const INSTITUTIONS = [
+  {
+    slug: "allied",
+    name: "Allied School",
+    sub: "Anwar Jannat Campus",
+    color: "#3BB4E5",
+    logo: "/logos/allied.png",
+    text: "Academic events, sports days, and campus life at Allied School.",
+  },
+  {
+    slug: "college",
+    name: "Pearls International College",
+    sub: "Intermediate & A‑Levels",
+    color: "#2E7D5B",
+    logo: "/logos/college.png",
+    text: "College life, laboratory sessions, and student achievements.",
+  },
+  {
+    slug: "montessori",
+    name: "Pearls Montessori",
+    sub: "Early Years Education",
+    color: "#E8743D",
+    logo: "/logos/montessori.png",
+    text: "Joyful moments of discovery and creativity in early years.",
+  },
+  {
+    slug: "uniglobal",
+    name: "Pearls UniGlobal",
+    sub: "Study Abroad & Visa Consultancy",
+    color: "#B87333",
+    logo: "/logos/uniglobal.png",
+    text: "Success stories and milestones from our global students.",
+  },
+];
+
 export default function GalleryPage() {
-usePageTitle("Gallery")
-  const institutions = [
-    {
-      slug: "allied",
-      name: "Allied School",
-      campus: "Anwar Jannat Campus",
-      accent: "border-allied-sky",
-      logo: "/logos/allied.png",
-      text: "K–10 matric school · Project of PGC · Since 1985",
-    },
-    {
-      slug: "college",
-      name: "Pearls International College",
-      campus: "Intermediate & A‑Levels",
-      accent: "border-college-emerald",
-      logo: "/logos/college.png",
-      text: "FSc, ICS, FA · Globally connected, locally engaged",
-    },
-    {
-      slug: "montessori",
-      name: "Pearls Montessori",
-      campus: "Early Years",
-      accent: "border-montessori-orange",
-      logo: "/logos/montessori.png",
-      text: "Playgroup to KG · Where curiosity blooms",
-    },
-    {
-      slug: "uniglobal",
-      name: "Pearls UniGlobal",
-      campus: "Study Abroad",
-      accent: "border-uniglobal-bronze",
-      logo: "/logos/uniglobal.png",
-      text: "Visa & consultancy · Your global future starts here",
-    },
-  ];
+  usePageTitle("Gallery");
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => setHydrated(true), []);
+
+  if (!hydrated) {
+    // Skeleton for hydration
+    return (
+      <div className="min-h-screen bg-[#050816] text-white">
+        <div className="pt-32 pb-16 text-center">
+          <div className="w-32 h-8 bg-white/5 rounded-full mx-auto mb-8 animate-pulse" />
+          <div className="w-64 h-12 bg-white/5 rounded-xl mx-auto" />
+        </div>
+        <div className="max-w-6xl mx-auto px-4 grid sm:grid-cols-2 gap-6">
+          {[...Array(4)].map((_, i) => (
+            <div key={i} className="h-64 bg-white/5 rounded-3xl animate-pulse" />
+          ))}
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <main className="relative pt-24 pb-20 px-6 max-w-6xl mx-auto overflow-x-hidden">
-      <FloatingLogos />
+    <div className="min-h-screen bg-[#050816] text-white">
+      {/* Background orbs */}
+      <div className="fixed inset-0 pointer-events-none overflow-hidden" aria-hidden>
+        <div className="absolute top-[-10%] left-[-5%] w-[600px] h-[600px] rounded-full opacity-[0.05]"
+          style={{ background: "radial-gradient(circle, #D4AF37, transparent 70%)", filter: "blur(80px)" }}/>
+        <div className="absolute bottom-[5%] right-[-8%] w-[500px] h-[500px] rounded-full opacity-[0.04]"
+          style={{ background: "radial-gradient(circle, #3BB4E5, transparent 70%)", filter: "blur(80px)" }}/>
+      </div>
 
-      <section className="relative z-10 text-center mb-16">
-        <p className="text-gold-400 text-xs tracking-[0.2em] uppercase mb-4 font-semibold">
-          Our Memories
-        </p>
-        <h1 className="gold-text text-4xl md:text-7xl font-bold font-[family-name:var(--font-display)]">
-          Gallery
-        </h1>
-        <p className="text-gold-200/70 text-lg mt-4 max-w-xl mx-auto">
-          Explore moments captured across our four institutions.
-        </p>
+      {/* Hero */}
+      <section className="relative pt-32 pb-16 text-center overflow-hidden">
+        <div className="absolute inset-0"
+          style={{ background: "linear-gradient(135deg, rgba(212,175,55,0.06) 0%, transparent 60%)" }}/>
+        <div className="relative z-10 max-w-3xl mx-auto px-4 sm:px-6">
+          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full border border-[#D4AF37]/30 bg-[#D4AF37]/8 mb-8">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#D4AF37]"/>
+            <span className="text-[#D4AF37] text-sm font-medium">Our Memories</span>
+          </div>
+          <h1 className="text-5xl sm:text-6xl font-bold mb-5">
+            Campus{" "}
+            <span style={{ background: "linear-gradient(135deg,#E0C158,#D4AF37)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>
+              Gallery
+            </span>
+          </h1>
+          <p className="text-white/50 text-lg leading-relaxed">
+            Explore memorable moments captured across our four institutions — from academic achievements to campus life.
+          </p>
+        </div>
       </section>
 
-      <div className="relative z-10 grid grid-cols-1 md:grid-cols-2 gap-6">
-        {institutions.map((inst) => (
-          <Reveal key={inst.slug}>
-            <ParallaxCard>
-              <Link
-                href={`/gallery/${inst.slug}`}
-                className={`group relative block bg-white/[0.03] backdrop-blur-md border border-white/[0.06] ${inst.accent} border-l-4 rounded-3xl p-8 md:p-10 hover:bg-white/[0.06] hover:border-gold-500/30 transition-all duration-500 overflow-hidden`}
-              >
-                <div className="absolute inset-0 bg-gradient-to-br from-gold-500/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
-                <div className="relative flex flex-col h-full">
-                  <div className="flex items-start gap-4 mb-6">
-                    <img
-                      src={inst.logo}
-                      alt={inst.name}
-                      className="h-20 w-auto object-contain shrink-0 group-hover:scale-105 transition-transform duration-500"
-                    />
+      {/* Institution cards */}
+      <section className="py-16 max-w-6xl mx-auto px-4 sm:px-6">
+        <div className="grid sm:grid-cols-2 gap-6">
+          {INSTITUTIONS.map((inst, i) => (
+            <Reveal key={inst.slug} delay={i * 80}>
+              <Link href={`/gallery/${inst.slug}`}
+                className="group relative block rounded-3xl border border-white/8 overflow-hidden transition-all duration-300 h-full"
+                style={{ background: "rgba(255,255,255,0.02)" }}
+                onMouseEnter={e => { e.currentTarget.style.borderColor = `${inst.color}40`; e.currentTarget.style.background = `${inst.color}05`; }}
+                onMouseLeave={e => { e.currentTarget.style.borderColor = "rgba(255,255,255,0.08)"; e.currentTarget.style.background = "rgba(255,255,255,0.02)"; }}>
+
+                {/* Top color bar */}
+                <div className="h-1" style={{ background: `linear-gradient(90deg, ${inst.color}, ${inst.color}50)` }}/>
+
+                <div className="p-8 md:p-10">
+                  <div className="flex items-start gap-5 mb-5">
+                    <img src={inst.logo} alt={inst.name}
+                      className="h-20 w-auto object-contain shrink-0 transition-transform duration-300 group-hover:scale-105"/>
                     <div>
-                      <h3 className="text-2xl font-semibold text-white font-[family-name:var(--font-display)]">
-                        {inst.name}
-                      </h3>
-                      <p className="text-gold-400 text-xs tracking-widest uppercase font-semibold">
-                        {inst.campus}
-                      </p>
+                      <h3 className="text-2xl font-bold text-white leading-tight">{inst.name}</h3>
+                      <p className="text-white/40 text-xs tracking-widest uppercase font-semibold mt-1">{inst.sub}</p>
                     </div>
                   </div>
-                  <p className="text-gold-200/60 text-sm leading-relaxed mb-6 flex-1">
-                    {inst.text}
-                  </p>
-                  <span className="text-gold-400 text-sm font-semibold group-hover:text-gold-300 group-hover:translate-x-2 transition-all duration-300 inline-flex items-center gap-2">
+
+                  <p className="text-white/50 text-sm leading-relaxed mb-7">{inst.text}</p>
+
+                  <span className="inline-flex items-center gap-2 text-sm font-semibold transition-all duration-300 group-hover:gap-3"
+                    style={{ color: inst.color }}>
                     View Gallery
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" />
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3"/>
                     </svg>
                   </span>
                 </div>
               </Link>
-            </ParallaxCard>
-          </Reveal>
-        ))}
-      </div>
-
-      <style jsx>{`
-        @keyframes float-logo {
-          0%, 100% { transform: translateY(0px); }
-          50% { transform: translateY(-25px); }
-        }
-      `}</style>
-    </main>
+            </Reveal>
+          ))}
+        </div>
+      </section>
+    </div>
   );
 }

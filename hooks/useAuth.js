@@ -7,29 +7,44 @@ export function useAuth() {
   const [user, setUser] = useState(undefined);
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     let cancelled = false;
 
     const fetchProfile = async (userId) => {
-      const { data } = await supabase
+      const { data, error: profileError } = await supabase
         .from("profiles")
         .select("*")
         .eq("id", userId)
         .single();
-      if (!cancelled && data) setProfile(data);
+
+      if (cancelled) return null;
+      if (profileError) {
+        console.error("Profile lookup failed", profileError);
+        setError(profileError.message || "Could not load your profile.");
+        return null;
+      }
+      return data;
     };
 
     const init = async () => {
       try {
-        const { data: { user: currentUser } } = await supabase.auth.getUser();
+        const {
+          data: { user: currentUser },
+        } = await supabase.auth.getUser();
         if (cancelled) return;
         setUser(currentUser ?? null);
         if (currentUser) {
-          await fetchProfile(currentUser.id);
+          const profileData = await fetchProfile(currentUser.id);
+          if (!cancelled) setProfile(profileData);
         }
-      } catch {
-        if (!cancelled) setUser(null);
+      } catch (e) {
+        if (!cancelled) {
+          console.error("Auth initialization failed", e);
+          setUser(null);
+          setError(e.message || "Authentication failed.");
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -37,19 +52,27 @@ export function useAuth() {
 
     init();
 
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: listener } = supabase.auth.onAuthStateChange(async (_event, session) => {
       if (cancelled) return;
       const newUser = session?.user ?? null;
       setUser(newUser);
+      setError("");
       if (newUser) {
-        supabase
+        const { data: profileData, error: profileError } = await supabase
           .from("profiles")
           .select("*")
           .eq("id", newUser.id)
-          .single()
-          .then(({ data }) => {
-            if (!cancelled && data) setProfile(data);
-          });
+          .single();
+
+        if (!cancelled) {
+          if (profileError) {
+            console.error("Profile lookup failed", profileError);
+            setError(profileError.message || "Could not load your profile.");
+            setProfile(null);
+          } else {
+            setProfile(profileData);
+          }
+        }
       } else {
         setProfile(null);
       }
@@ -58,19 +81,26 @@ export function useAuth() {
 
     return () => {
       cancelled = true;
-      listener.subscription.unsubscribe();
+      if (listener?.subscription) {
+        listener.subscription.unsubscribe();
+      }
     };
   }, []);
 
   const refreshProfile = async () => {
     if (!user) return;
-    const { data } = await supabase
+    const { data, error: profileError } = await supabase
       .from("profiles")
       .select("*")
       .eq("id", user.id)
       .single();
-    if (data) setProfile(data);
+    if (profileError) {
+      console.error("Profile refresh failed", profileError);
+      setError(profileError.message || "Could not refresh profile.");
+      return;
+    }
+    setProfile(data);
   };
 
-  return { user, profile, loading, refreshProfile };
+  return { user, profile, loading, error, refreshProfile };
 }

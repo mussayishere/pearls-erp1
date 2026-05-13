@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/hooks/useAuth";
+import CustomSelect from "@/components/CustomSelect";
 
 const dayShort = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -81,15 +82,8 @@ export default function TeacherTimetable() {
       {sections.length > 1 && (
         <div className="mb-6 w-64">
           <label className="text-gold-200 text-sm block mb-1">Section</label>
-          <select
-            value={selectedSection}
-            onChange={(e) => setSelectedSection(e.target.value)}
-            className="bg-royal-900/50 border border-white/10 rounded-xl px-4 py-2 text-gold-200 w-full"
-          >
-            {sections.map((s) => (
-              <option key={s.id} value={s.id}>{s.class?.name} - {s.name}</option>
-            ))}
-          </select>
+          <CustomSelect value={selectedSection} onChange={setSelectedSection}
+            options={sections.map(s => ({ value: s.id, label: `${s.class?.name} - ${s.name}` }))} />
         </div>
       )}
 
